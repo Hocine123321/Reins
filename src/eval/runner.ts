@@ -1,0 +1,135 @@
+import type { Executor, RunMode, RunResult } from '../shared/types'
+import type { Provider } from '../providers'
+import { TASKS, type Task } from '../tasks/tasks'
+import { runTask, type Models } from '../agent/runtime'
+import { runBaseline } from '../agent/baseline'
+
+export interface SuiteOptions {
+  tasks?: Task[]
+  executor: Executor
+  provider: Provider
+  models: Models
+  modes?: RunMode[]
+  maxSteps?: number
+  onResult?: (result: RunResult) => void
+}
+
+export interface ModeSummary {
+  mode: RunMode
+  passed: number
+  total: number
+  rate: number
+  medianLatencyMs: number
+  p95LatencyMs: number
+  totalTokens: number
+  totalSteps: number
+  misclicks: number
+  /** Step records whose cached prefix survived from the previous step. */
+  prefixStability: number
+}
+
+export interface SuiteResult {
+  startedAt: number
+  durationMs: number
+  executor: string
+  provider: string
+  runs: RunResult[]
+  summary: Record<RunMode, ModeSummary | null>
+  /** harness rate ÷ baseline rate. Null when the baseline is missing. */
+  lift: number | null
+  /** Deterministic digest of everything that decided the scores. */
+  digest: string
+}
+
+const percentile = (values: number[], p: number): number => {
+  if (values.length === 0) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.round((p / 100) * (sorted.length - 1))))
+  return sorted[index] ?? 0
+}
+
+export function summarise(mode: RunMode, runs: RunResult[]): ModeSummary {
+  const mine = runs.filter((r) => r.mode === mode)
+  const passed = mine.filter((r) => r.passed).length
+  const latencies = mine.flatMap((r) => r.steps.filter((s) => s.latencyMs > 0).map((s) => s.latencyMs))
+  const stable = mine.flatMap((r) => r.steps.filter((s) => s.prefixStable)).length
+  const allSteps = mine.reduce((n, r) => n + r.steps.length, 0)
+
+  return {
+    mode,
+    passed,
+    total: mine.length,
+    rate: mine.length === 0 ? 0 : passed / mine.length,
+    medianLatencyMs: percentile(latencies, 50),
+    p95LatencyMs: percentile(latencies, 95),
+    totalTokens: mine.reduce((n, r) => n + r.usage.input + r.usage.output, 0),
+    totalSteps: allSteps,
+    misclicks: mine.reduce((n, r) => n + r.noChangeClicks, 0),
+    prefixStability: allSteps === 0 ? 0 : stable / allSteps
+  }
+}
+
+export async function runSuite(opts: SuiteOptions): Promise<SuiteResult> {
+  const tasks = opts.tasks ?? TASKS
+  const modes = opts.modes ?? ['naive', 'harness']
+  const startedAt = Date.now()
+  const runs: RunResult[] = []
+
+  for (const task of tasks) {
+    for (const mode of modes) {
+      const result =
+        mode === 'naive'
+          ? await runBaseline({
+              task,
+              executor: opts.executor,
+              provider: opts.provider,
+              models: opts.models,
+              ...(opts.maxSteps ? { maxSteps: opts.maxSteps } : {})
+            })
+          : await runTask({
+              task,
+              executor: opts.executor,
+              provider: opts.provider,
+              models: opts.models,
+              mode,
+              ...(opts.maxSteps ? { maxSteps: opts.maxSteps } : {})
+            })
+      runs.push(result)
+      opts.onResult?.(result)
+    }
+  }
+
+  const summary: Record<RunMode, ModeSummary | null> = {
+    naive: modes.includes('naive') ? summarise('naive', runs) : null,
+    harness: modes.includes('harness') ? summarise('harness', runs) : null
+  }
+
+  const lift =
+    summary.naive && summary.harness && summary.naive.rate > 0
+      ? summary.harness.rate / summary.naive.rate
+      : null
+
+  const digest = digestOf(runs)
+
+  return {
+    startedAt,
+    durationMs: Date.now() - startedAt,
+    executor: opts.executor.id,
+    provider: opts.provider.id,
+    runs,
+    summary,
+    lift,
+    digest
+  }
+}
+
+/** Everything that decided a score, in a stable order. */
+function digestOf(runs: RunResult[]): string {
+  const payload = runs.map((r) => `${r.taskId}|${r.mode}|${r.passed}|${r.evidence}|${r.steps.length}`).join('\n')
+  let hash = 0x811c9dc5
+  for (let i = 0; i < payload.length; i += 1) {
+    hash ^= payload.charCodeAt(i)
+    hash = (hash + ((hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24))) >>> 0
+  }
+  return hash.toString(16).padStart(8, '0')
+}

@@ -1,0 +1,32 @@
+import type { TokenUsage } from '../shared/types'
+
+export interface CompleteOptions {
+  system: string
+  user: string
+  /** Called for each streamed chunk of text, so the executor can act on newlines. */
+  onDelta?: (delta: string) => void
+  /** Hard cap on output. Small on purpose: the DSL wants a handful of lines. */
+  maxTokens?: number
+  signal?: AbortSignal
+}
+
+export interface CompleteResult {
+  text: string
+  usage: TokenUsage
+}
+
+export interface Provider {
+  readonly id: 'mock' | 'openrouter'
+  readonly label: string
+  complete(model: string, opts: CompleteOptions): Promise<CompleteResult>
+  /** A bounded, typed question — the "decider" tier. */
+  decide(model: string, question: string, options: string[]): Promise<string>
+  listModels?(): Promise<string[]>
+}
+
+export const OPENROUTER_DEFAULT_MODELS = [
+  'anthropic/claude-sonnet-5.5',
+  'google/gemini-4-carbon',
+  'deepseek/deepseek-flash',
+  'openai/gpt-6.1-terra'
+] as const

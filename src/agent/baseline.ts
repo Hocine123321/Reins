@@ -1,0 +1,121 @@
+import { LineStream, formatCommand } from '../shared/dsl'
+import { renderNaivePrompt } from '../shared/bands'
+import type { ActResult, Command, Executor, RunResult, StepRecord, TokenUsage } from '../shared/types'
+import type { Provider } from '../providers'
+import type { Task } from '../tasks/tasks'
+import type { Models } from './runtime'
+
+export interface BaselineOptions {
+  task: Task
+  executor: Executor
+  provider: Provider
+  models: Models
+  maxSteps?: number
+  onStep?: (record: StepRecord) => void
+}
+
+/**
+ * The naive baseline: screenshot, ask, act, repeat.
+ *
+ * One control per round trip, no ledger, no verifier, no prefix discipline, no
+ * batching. It is deliberately not sandbagged — it is what a competent person
+ * gets from the raw provider API, and it is the number the harness must beat.
+ */
+export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
+  const { task, executor, provider, models } = opts
+  const maxSteps = opts.maxSteps ?? 40
+  const startedAt = Date.now()
+
+  await executor.reset(task.id)
+
+  const history: string[] = []
+  const steps: StepRecord[] = []
+  let usage: TokenUsage = { input: 0, output: 0, cached: 0 }
+  let finished = false
+  let claimed = ''
+
+  for (let index = 0; index < maxSteps && !finished; index += 1) {
+    const shot = await executor.screenshot()
+    const elements = await executor.elements()
+    const prompt = renderNaivePrompt({ goal: task.goal, history, elements })
+
+    const stream = new LineStream()
+    const commands: string[] = []
+    const results: ActResult[] = []
+    let firstActionAt = 0
+
+    const result = await provider.complete(models.worker, {
+      system: prompt.system,
+      user: prompt.user,
+      maxTokens: 120
+    })
+
+    const parsed = [...stream.push(`${result.text}\n`), ...stream.flush()]
+    // Only the first command is honoured: one action per round trip is the
+    // whole point of the baseline.
+    const first: Command | undefined = parsed[0]
+    if (first) {
+      const actResult = await executor.act(first)
+      firstActionAt = Date.now()
+      commands.push(describe(first))
+      results.push(actResult)
+      history.push(`${describe(first)} → ${actResult.ok ? actResult.note : `failed: ${actResult.note}`}`)
+      if (first.verb === 'done') {
+        claimed = first.summary
+        finished = true
+      }
+      if (first.verb === 'abort') {
+        claimed = `aborted: ${first.reason}`
+        finished = true
+      }
+    } else {
+      history.push('(the reply contained no valid command)')
+    }
+
+    usage = {
+      input: usage.input + result.usage.input,
+      output: usage.output + result.usage.output,
+      cached: usage.cached + result.usage.cached
+    }
+
+    const record: StepRecord = {
+      index,
+      frameId: shot.frameId,
+      commands,
+      results,
+      latencyMs: firstActionAt === 0 ? 0 : Math.max(0, firstActionAt - shot.at),
+      usage: result.usage,
+      // The naive prompt is rebuilt from scratch every step, so the prefix
+      // essentially never survives. Recording it is what makes the point.
+      prefixStable: false,
+      prefixHash: 'naive'
+    }
+    steps.push(record)
+    opts.onStep?.(record)
+
+    if (!finished) await executor.tick?.(index)
+  }
+
+  const snapshot = (await executor.snapshot()) as Parameters<Task['check']>[0]
+  const check = task.check(snapshot)
+  const stats = await executor.stats()
+
+  return {
+    taskId: task.id,
+    mode: 'naive',
+    passed: check.pass,
+    evidence: check.evidence,
+    steps,
+    usage,
+    durationMs: Date.now() - startedAt,
+    verifierRejected: false,
+    verifierEvidence: [],
+    noChangeClicks: stats.noChangeClicks,
+    interrupts: stats.interrupts,
+    claimed: claimed
+  } as RunResult
+}
+
+function describe(cmd: Command): string {
+  return formatCommand(cmd)
+}

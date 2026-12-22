@@ -1,0 +1,175 @@
+import React from 'react'
+import type { SuiteResult } from '../../eval/runner'
+import type { RunResult } from '../../shared/types'
+
+interface Props {
+  result: SuiteResult | null
+  report: string
+  lastRun: RunResult | null
+}
+
+function download(name: string, text: string): void {
+  const blob = new Blob([text], { type: 'text/markdown' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+/**
+ * Results: the only number that matters, and the numbers that decide whether to
+ * trust it.
+ */
+export function Results({ result, report, lastRun }: Props): React.ReactElement {
+  if (!result) {
+    return (
+      <>
+        <h1>Results</h1>
+        <p className="lede">No run yet. Start one from the Run tab.</p>
+      </>
+    )
+  }
+
+  const naive = result.summary.naive
+  const harness = result.summary.harness
+  const lift = result.lift
+
+  return (
+    <>
+      <h1>Results</h1>
+      <p className="lede">
+        {result.executor} · {result.provider} · {(result.durationMs / 1000).toFixed(1)}s · digest{' '}
+        <span className="mono">{result.digest}</span>
+      </p>
+
+      <h2>Score</h2>
+      <div className="card">
+        <div className="grid-2">
+          <div>
+            <div className="muted">Lift</div>
+            <div className="big-number">{lift === null ? '—' : `${lift.toFixed(2)}×`}</div>
+            <div className="muted">
+              {lift === null
+                ? 'the baseline passed nothing, so there is nothing to divide by'
+                : lift >= 1.15
+                  ? 'meets the 1.15× bar'
+                  : 'below the 1.15× bar — the harness is not carrying its weight here'}
+            </div>
+          </div>
+          <div>
+            <div className="muted">Binary completion</div>
+            <div className="big-number">
+              {harness ? `${(harness.rate * 100).toFixed(0)}%` : '—'}
+              <span style={{ fontSize: 15, color: 'var(--muted)' }}>
+                {' '}
+                vs {naive ? `${(naive.rate * 100).toFixed(0)}%` : '—'}
+              </span>
+            </div>
+            <div className="muted">
+              harness {harness?.passed ?? 0}/{harness?.total ?? 0} · baseline {naive?.passed ?? 0}/{naive?.total ?? 0}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h2>Detail</h2>
+      <div className="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Mode</th>
+              <th>Passed</th>
+              <th>Median latency</th>
+              <th>p95</th>
+              <th>Steps</th>
+              <th>Tokens</th>
+              <th>Misclicks</th>
+              <th>Prefix stable</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[naive, harness].filter(Boolean).map((s) => (
+              <tr key={s!.mode}>
+                <td>{s!.mode}</td>
+                <td className="num">
+                  {s!.passed}/{s!.total}
+                </td>
+                <td className="num">{s!.medianLatencyMs} ms</td>
+                <td className="num">{s!.p95LatencyMs} ms</td>
+                <td className="num">{s!.totalSteps}</td>
+                <td className="num">{s!.totalTokens}</td>
+                <td className="num">{s!.misclicks}</td>
+                <td>
+                  <span className={`pill ${s!.prefixStability >= 0.9 ? 'ok' : 'warn'}`}>
+                    {(s!.prefixStability * 100).toFixed(0)}%
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {harness && harness.prefixStability < 0.9 && (
+          <div className="note">
+            Prefix stability is {(harness.prefixStability * 100).toFixed(0)}%. Below 90% means bands 1–3 are drifting,
+            so the provider re-reads the whole prompt every step — roughly a second each time, silently.
+          </div>
+        )}
+      </div>
+
+      <h2>Per task</h2>
+      <div className="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>Mode</th>
+              <th>Result</th>
+              <th>Steps</th>
+              <th>Evidence</th>
+            </tr>
+          </thead>
+          <tbody>
+            {result.runs.map((r) => (
+              <tr key={`${r.taskId}-${r.mode}`}>
+                <td className="num">{r.taskId}</td>
+                <td>{r.mode}</td>
+                <td>
+                  <span className={`pill ${r.passed ? 'ok' : 'bad'}`}>{r.passed ? 'pass' : 'fail'}</span>
+                </td>
+                <td className="num">{r.steps.length}</td>
+                <td className="muted">{r.evidence}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {lastRun && lastRun.verifierEvidence.length > 0 && (
+        <>
+          <h2>Verifier on the last run</h2>
+          <div className="card">
+            <ul className="tight">
+              {lastRun.verifierEvidence.map((line, i) => (
+                <li key={i} className="mono">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      )}
+
+      <h2>Report</h2>
+      <div className="card">
+        <div className="row" style={{ marginBottom: 10 }}>
+          <button className="ghost" onClick={() => download('harness-lab-report.md', report)}>
+            Download Markdown
+          </button>
+        </div>
+        <pre className="log">{report}</pre>
+      </div>
+    </>
+  )
+}

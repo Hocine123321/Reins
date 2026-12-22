@@ -1,0 +1,313 @@
+import { LineStream } from '../shared/dsl'
+import { buildBands, prefixSurvived, renderPrompt, type PromptBands, type TrajectoryStep } from '../shared/bands'
+import { applyMutation, createLedger, ledgerComplete, type Ledger } from '../shared/ledger'
+import type {
+  ActResult,
+  Command,
+  Executor,
+  RunMode,
+  RunResult,
+  StepRecord,
+  TokenUsage
+} from '../shared/types'
+import type { Provider } from '../providers'
+import type { Task } from '../tasks/tasks'
+import { verify } from './verifier'
+
+export interface Models {
+  worker: string
+  verifier: string
+  decider: string
+}
+
+export interface RunOptions {
+  task: Task
+  executor: Executor
+  provider: Provider
+  models: Models
+  mode: RunMode
+  maxSteps?: number
+  onStep?: (record: StepRecord) => void
+  onLedger?: (ledger: Ledger) => void
+}
+
+const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, cached: 0 })
+
+const addUsage = (a: TokenUsage, b: TokenUsage): TokenUsage => ({
+  input: a.input + b.input,
+  output: a.output + b.output,
+  cached: a.cached + b.cached
+})
+
+/**
+ * The harness loop.
+ *
+ * Four things happen here that the naive loop does not do:
+ *
+ *   1. the prompt is split into bands, so the provider can cache the prefix;
+ *   2. the ledger is rebuilt from reality and injected every step, so a
+ *      constraint cannot be quietly dropped halfway through;
+ *   3. actions execute as their line completes, so the first click lands while
+ *      the model is still writing the second;
+ *   4. the run is verified before it is allowed to claim completion, and a
+ *      failed verification triggers repair rounds rather than acceptance.
+ */
+export async function runTask(opts: RunOptions): Promise<RunResult> {
+  const { task, executor, provider, models, mode } = opts
+  const maxSteps = opts.maxSteps ?? 40
+  const startedAt = Date.now()
+
+  await executor.reset(task.id)
+
+  let ledger = createLedger(task.goal)
+  for (const c of task.constraints) {
+    ledger = applyMutation(ledger, { op: 'addConstraint', text: c.text, source: c.source }).ledger
+  }
+
+  const trajectory: TrajectoryStep[] = []
+  const steps: StepRecord[] = []
+  let usage = emptyUsage()
+  let previousBands: PromptBands | undefined
+  let hint = ''
+  let finished = false
+  let claimedSummary = ''
+
+  for (let index = 0; index < maxSteps && !finished; index += 1) {
+    const shot = await executor.screenshot()
+    const elements = await executor.elements()
+    const now = Date.now()
+
+    const previous = previousBands
+    const bands = buildBands({ ledger, trajectory, elements, hint, now }, previous)
+    previousBands = bands
+    const prompt = renderPrompt(bands)
+
+    const stream = new LineStream()
+    const executed: ActResult[] = []
+    const commands: string[] = []
+    let firstActionAt = 0
+    let stepUsage = emptyUsage()
+    let stop = false
+
+    const execute = async (cmd: Command): Promise<void> => {
+      if (stop) return
+      const result = await executor.act(cmd)
+      executed.push(result)
+      commands.push(formatForRecord(cmd))
+      if (firstActionAt === 0) firstActionAt = Date.now()
+      if (cmd.verb === 'done') {
+        claimedSummary = cmd.summary
+        finished = true
+        stop = true
+      }
+      if (cmd.verb === 'abort') {
+        claimedSummary = `aborted: ${cmd.reason}`
+        finished = true
+        stop = true
+      }
+    }
+
+    // Streaming: every complete line is executed the moment its newline arrives.
+    // A promise chain keeps them in order — firing them off independently would
+    // let a later click overtake an earlier one, which on a real desktop is a
+    // misclick rather than a race condition.
+    let chain: Promise<void> = Promise.resolve()
+    const enqueue = (cmd: Command): void => {
+      chain = chain.then(() => execute(cmd)).catch(() => undefined)
+    }
+
+    const result = await provider.complete(models.worker, {
+      system: prompt.system,
+      user: prompt.user,
+      maxTokens: 320,
+      onDelta: (delta) => {
+        for (const cmd of stream.push(delta)) enqueue(cmd)
+      }
+    })
+
+    // Anything completed with the stream's last bytes, plus a trailing command
+    // that arrived without a newline.
+    for (const cmd of [...stream.drain(), ...stream.flush()]) enqueue(cmd)
+    await chain
+
+    stepUsage = result.usage
+    usage = addUsage(usage, stepUsage)
+
+    const latencyMs = firstActionAt === 0 ? 0 : Math.max(0, firstActionAt - shot.at)
+
+    const record: StepRecord = {
+      index,
+      frameId: shot.frameId,
+      commands,
+      results: executed,
+      latencyMs,
+      usage: stepUsage,
+      prefixStable: prefixSurvived(previous, bands),
+      prefixHash: bands.prefixHash
+    }
+    steps.push(record)
+    opts.onStep?.(record)
+
+    trajectory.push({
+      index,
+      commands,
+      results: executed.map((r) => (r.ok ? r.note : `failed: ${r.note}`))
+    })
+
+    // The ledger advances from what actually happened, not from what was asked.
+    ledger = updateLedgerFromStep(ledger, task, executed, await executor.describe())
+    opts.onLedger?.(ledger)
+
+    if (!finished) {
+      await executor.tick?.(index)
+      if (commands.length === 0) {
+        hint = 'Your previous reply contained no valid command. Reply with one command, and nothing else.'
+      } else {
+        hint = ''
+      }
+      if (index >= maxSteps - 1) break
+    }
+  }
+
+  // ---- verification and repair (harness only) ----
+  let verifierRejected = false
+  let verifierEvidence: string[] = []
+
+  if (mode === 'harness' && provider.id !== 'mock') {
+    for (let round = 0; round < 2; round += 1) {
+      const verdict = await verify({
+        provider,
+        model: models.verifier,
+        goal: task.goal,
+        ledger,
+        description: await executor.describe(),
+        worker: models.worker
+      })
+      verifierEvidence = verdict.checks.map((c) => `${c.passed ? 'pass' : 'FAIL'} ${c.criterion}: ${c.evidence}`)
+
+      if (verdict.pass) break
+
+      verifierRejected = true
+      ledger = applyMutation(ledger, {
+        op: 'addVerification',
+        entry: {
+          criterion: 'independent verification',
+          method: `verifier ${models.verifier}`,
+          passed: false,
+          evidence: verdict.missing.join('; ')
+        }
+      }).ledger
+
+      // Repair round: give the agent the shortfall and let it act on it.
+      const repair = await provider.complete(models.worker, {
+        system: renderPrompt(buildBands({ ledger, trajectory, elements: await executor.elements(), hint: '', now: Date.now() })).system,
+        user: `Verification failed. Still missing:\n${verdict.missing.map((m) => `- ${m}`).join('\n')}\n\nEmit commands to fix exactly these, then "done".`,
+        maxTokens: 200
+      })
+      usage = addUsage(usage, repair.usage)
+
+      const stream = new LineStream()
+      const repairCommands = [...stream.push(`${repair.text}\n`), ...stream.flush()]
+      const repairResults: ActResult[] = []
+      for (const cmd of repairCommands) {
+        repairResults.push(await executor.act(cmd))
+        if (cmd.verb === 'done') break
+      }
+      trajectory.push({
+        index: trajectory.length,
+        commands: repairCommands.map(formatForRecord),
+        results: repairResults.map((r) => (r.ok ? r.note : `failed: ${r.note}`))
+      })
+      steps.push({
+        index: steps.length,
+        frameId: (await executor.screenshot()).frameId,
+        commands: repairCommands.map(formatForRecord),
+        results: repairResults,
+        latencyMs: 0,
+        usage: repair.usage,
+        prefixStable: false,
+        prefixHash: 'repair'
+      })
+    }
+  } else if (mode === 'harness') {
+    verifierEvidence = ['mock provider: verification not exercised (no judgement available)']
+  }
+
+  // ---- the score comes from the task's own predicate, never from the agent ----
+  const snapshot = (await executor.snapshot()) as Parameters<Task['check']>[0]
+  const check = task.check(snapshot)
+  const stats = await executor.stats()
+
+  return {
+    taskId: task.id,
+    mode,
+    passed: check.pass,
+    evidence: check.evidence,
+    steps,
+    usage,
+    durationMs: Date.now() - startedAt,
+    verifierRejected,
+    verifierEvidence,
+    noChangeClicks: stats.noChangeClicks,
+    interrupts: stats.interrupts,
+    ...(claimedSummary ? { claimedSummary } : {})
+  } as RunResult
+}
+
+function formatForRecord(cmd: Command): string {
+  switch (cmd.verb) {
+    case 'click':
+      return `click ${cmd.x} ${cmd.y}${cmd.button ? ` ${cmd.button}` : ''}`
+    case 'type':
+      return cmd.target ? `type ${cmd.target} "${cmd.text}"` : `type "${cmd.text}"`
+    case 'press':
+      return `press ${cmd.target}`
+    case 'key':
+      return `key ${cmd.keys}`
+    case 'wait':
+      return `wait ${cmd.ms}`
+    case 'done':
+      return `done "${cmd.summary}"`
+    case 'abort':
+      return `abort "${cmd.reason}"`
+    default:
+      return cmd.verb
+  }
+}
+
+/**
+ * Fold the observable result of a step into the ledger.
+ *
+ * This is the mechanical half of the thesis: state is updated from what the
+ * screen says, with a citation, rather than from the model's recollection.
+ */
+function updateLedgerFromStep(
+  ledger: Ledger,
+  task: Task,
+  results: ActResult[],
+  description: string
+): Ledger {
+  let next = ledger
+
+  for (const r of results) {
+    if (r.ok && /=\s*\S+/.test(r.note)) {
+      next = applyMutation(next, {
+        op: 'addFact',
+        claim: r.note,
+        source: `frame ${r.frameId}`,
+        observedAt: Date.now()
+      }).ledger
+    }
+  }
+
+  // Cheap, honest completeness signal: if the description is empty we cannot
+  // claim anything, so we do not.
+  if (description.trim() !== '' && ledgerComplete(next)) {
+    next = applyMutation(next, {
+      op: 'addPending',
+      what: 'independent verification of the final screen'
+    }).ledger
+  }
+
+  return next
+}

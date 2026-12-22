@@ -1,0 +1,171 @@
+name: CI
+
+# Everything that decides whether this is a real measurement runs here: the unit
+# tests, the deterministic headless score, the Electron launch check, and the
+# Linux installers. Nothing is verified on a developer machine, because there
+# isn't one — the shippable comes off this workflow.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Typecheck, test, score
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # No lockfile is committed yet, so the first run generates one. Switch to
+      # --frozen-lockfile once pnpm-lock.yaml is in the repository.
+      - run: pnpm install --no-frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Score the suite, headless
+        run: pnpm score
+
+      # The whole reason this job exists: a second run must produce the same
+      # digest. A moving digest means the fixture or the runtime carries hidden
+      # state, and every number downstream is then noise.
+      - name: Score again and compare digests
+        run: |
+          first=$(cat dist/digest.txt)
+          pnpm score > /dev/null
+          second=$(cat dist/digest.txt)
+          echo "digest 1: $first"
+          echo "digest 2: $second"
+          if [ "$first" != "$second" ]; then
+            echo "::error::The suite is not deterministic: $first vs $second"
+            exit 1
+          fi
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-lab-report
+          path: |
+            dist/report.md
+            dist/report.json
+            dist/digest.txt
+          if-no-files-found: warn
+
+  smoke:
+    name: Electron launches
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --no-frozen-lockfile
+
+      - name: Install the X libs Electron needs on a bare runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            xvfb libgtk-3-0 libnss3 libasound2t64 libxss1 libgbm1 \
+            libatk-bridge2.0-0 libdrm2 libxkbcommon0 xdotool imagemagick
+
+      - run: pnpm build
+
+      # A window that never reaches did-finish-load is a broken app, and this is
+      # the only place that gets checked.
+      - name: Launch under xvfb
+        run: xvfb-run -a --server-args="-screen 0 1440x960x24" pnpm smoke
+
+  package:
+    name: Package Linux
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --no-frozen-lockfile
+
+      - name: Build and package
+        run: pnpm dist:linux
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: List what came out
+        run: ls -la release/
+
+      - name: Upload the installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-lab-linux
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/latest-linux.yml
+          if-no-files-found: error
+
+  publish:
+    name: Attach to the release
+    if: github.event_name == 'release'
+    needs: [package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: harness-lab-linux
+          path: dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.AppImage
+            dist/*.deb

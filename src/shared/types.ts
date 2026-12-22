@@ -1,0 +1,156 @@
+/**
+ * Types shared by the main process, the renderer and the headless scorer.
+ *
+ * Nothing here may import from `electron`, from the DOM, or from Node's
+ * standard library: the same file is compiled into the Electron renderer and
+ * into a plain Node script that scores the suite in CI.
+ */
+
+export type AppId = 'sheet' | 'mail' | 'files' | 'form' | 'settings'
+
+export interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export type ElementRole =
+  | 'button'
+  | 'field'
+  | 'cell'
+  | 'row'
+  | 'toggle'
+  | 'tab'
+  | 'label'
+  | 'dock'
+
+export interface Element {
+  id: string
+  app: AppId
+  role: ElementRole
+  /** Human-readable name. The model may target an element by this name. */
+  name: string
+  rect: Rect
+}
+
+export type MouseButton = 'left' | 'right' | 'middle'
+
+export type Command =
+  | { verb: 'move'; x: number; y: number; speed?: number }
+  | { verb: 'click'; x: number; y: number; button?: MouseButton; times?: number }
+  | { verb: 'double'; x: number; y: number }
+  | { verb: 'drag'; x1: number; y1: number; x2: number; y2: number }
+  | { verb: 'scroll'; x: number; y: number; dx: number; dy: number }
+  | { verb: 'type'; text: string; target?: string }
+  | { verb: 'key'; keys: string }
+  | { verb: 'release' }
+  | { verb: 'wait'; ms: number }
+  | { verb: 'find'; description: string }
+  | { verb: 'press'; target: string }
+  | { verb: 'focus'; target: string }
+  | { verb: 'done'; summary: string }
+  | { verb: 'abort'; reason: string }
+
+export interface Screenshot {
+  /** `data:image/png;base64,…` — the same shape a DOM canvas produces. */
+  dataUrl: string
+  width: number
+  height: number
+  /** Monotonic per executor. Every action is fenced by the frame it came from. */
+  frameId: number
+  at: number
+}
+
+export interface ActResult {
+  ok: boolean
+  note: string
+  frameId: number
+}
+
+/**
+ * The contract the agent runtime is written against.
+ *
+ * Two implementations exist: one drives the in-app fixture desktop, the other
+ * drives a real X11 desktop. The runtime cannot tell them apart, which is what
+ * keeps the harness portable to a real machine.
+ */
+export interface Executor {
+  readonly id: string
+  readonly label: string
+  /** Capability report shown in the UI before a run starts. */
+  capability(): Promise<ExecutorCapability>
+  reset(taskId: string): Promise<void>
+  screenshot(): Promise<Screenshot>
+  elements(): Promise<Element[]>
+  act(cmd: Command): Promise<ActResult>
+  /** Opaque fixture state, consumed by task check predicates. */
+  snapshot(): Promise<unknown>
+  /**
+   * A textual rendering of what is on screen, values included — the analogue of
+   * an accessibility tree. Empty when the surface cannot produce one, in which
+   * case the verifier has to work from the screenshot alone.
+   */
+  describe(): Promise<string>
+  /** Misclick counters, used for the report. */
+  stats(): Promise<{ noChangeClicks: number; interrupts: number }>
+  /** Advance virtual time so fixture-side effects (a moving button) can fire. */
+  tick?(step: number): Promise<void>
+}
+
+export interface ExecutorCapability {
+  kind: 'fixture' | 'x11' | 'unavailable'
+  capture: string
+  input: string
+  problems: string[]
+}
+
+export interface TokenUsage {
+  input: number
+  output: number
+  cached: number
+}
+
+export interface StepRecord {
+  index: number
+  frameId: number
+  commands: string[]
+  results: ActResult[]
+  /** Wall-clock milliseconds from "frame ready" to "first action executed". */
+  latencyMs: number
+  usage: TokenUsage
+  /** True when the prompt prefix was byte-identical to the previous step. */
+  prefixStable: boolean
+  prefixHash: string
+}
+
+export interface RunResult {
+  taskId: string
+  mode: RunMode
+  passed: boolean
+  evidence: string
+  steps: StepRecord[]
+  usage: TokenUsage
+  /** Total milliseconds the run occupied. */
+  durationMs: number
+  /** True when the verifier rejected the agent's claim of completion. */
+  verifierRejected: boolean
+  verifierEvidence: string[]
+  /** Clicks that produced no visible change in the fixture. */
+  noChangeClicks: number
+  /** Times the user had to take over (fixture: a moving target defeated a click). */
+  interrupts: number
+  /** What the agent said when it declared completion. Never used for scoring. */
+  claimedSummary?: string
+  claimed?: string
+}
+
+export type RunMode = 'naive' | 'harness'
+
+export interface ProviderInfo {
+  id: 'mock' | 'openrouter'
+  label: string
+  workers: string[]
+  verifiers: string[]
+  deciders: string[]
+}
