@@ -1,4 +1,5 @@
-import type { Executor, RunMode, RunResult } from '../shared/types'
+import type { Executor, RunMode, RunResult, StepRecord } from '../shared/types'
+import type { Ledger } from '../shared/ledger'
 import type { Provider } from '../providers'
 import { TASKS, type Task } from '../tasks/tasks'
 import { runTask, type Models } from '../agent/runtime'
@@ -12,6 +13,9 @@ export interface SuiteOptions {
   modes?: RunMode[]
   maxSteps?: number
   onResult?: (result: RunResult) => void
+  onStep?: (step: StepRecord) => void
+  /** Emitted while the harness works, so the ledger view is live rather than dead. */
+  onLedger?: (ledger: Ledger) => void
 }
 
 export interface ModeSummary {
@@ -92,6 +96,8 @@ export async function runSuite(opts: SuiteOptions): Promise<SuiteResult> {
               provider: opts.provider,
               models: opts.models,
               mode,
+              ...(opts.onStep ? { onStep: opts.onStep } : {}),
+              ...(opts.onLedger ? { onLedger: opts.onLedger } : {}),
               ...(opts.maxSteps ? { maxSteps: opts.maxSteps } : {})
             })
       runs.push(result)

@@ -64,6 +64,14 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     ledger = applyMutation(ledger, { op: 'addConstraint', text: c.text, source: c.source }).ledger
   }
 
+  // Seed the items. Without these the ledger is a goal and some prose, and the
+  // mechanism the whole design rests on — tracking many things at once so none
+  // is silently dropped — is never exercised.
+  const items = task.items ?? [{ id: 'goal', label: 'Complete the goal as written' }]
+  for (const item of items) {
+    ledger = applyMutation(ledger, { op: 'addItem', id: item.id, label: item.label }).ledger
+  }
+
   const trajectory: TrajectoryStep[] = []
   const steps: StepRecord[] = []
   let usage = emptyUsage()
@@ -155,7 +163,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     })
 
     // The ledger advances from what actually happened, not from what was asked.
-    ledger = updateLedgerFromStep(ledger, task, executed, await executor.describe())
+    ledger = updateLedgerFromStep(ledger, commands, executed, await executor.describe())
     opts.onLedger?.(ledger)
 
     if (!finished) {
@@ -197,6 +205,28 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
           evidence: verdict.missing.join('; ')
         }
       }).ledger
+
+      // The decider tier's real job: a cheap bounded question that decides
+      // whether another repair is worth the tokens, or whether the honest move
+      // is to stop and ask. A generation call here would cost more than the
+      // decision is worth.
+      if (round > 0) {
+        const choice = await provider.decide(
+          models.decider,
+          `A computer-use agent has failed independent verification twice on this goal: "${task.goal}". ` +
+            `Still missing: ${verdict.missing.join('; ') || 'unspecified'}. ` +
+            `Should it try once more, or stop and ask the user?`,
+          ['ask the user', 'try once more']
+        )
+        if (choice === 'ask the user') {
+          ledger = applyMutation(ledger, {
+            op: 'addQuestion',
+            question: `Verification keeps failing: ${verdict.missing.join('; ')}`,
+            why: 'Another automated attempt is unlikely to help without a decision from you'
+          }).ledger
+          break
+        }
+      }
 
       // Repair round: give the agent the shortfall and let it act on it.
       const repair = await provider.complete(models.worker, {
@@ -278,29 +308,46 @@ function formatForRecord(cmd: Command): string {
 /**
  * Fold the observable result of a step into the ledger.
  *
- * This is the mechanical half of the thesis: state is updated from what the
- * screen says, with a citation, rather than from the model's recollection.
+ * This is the mechanical half of the thesis: an item is marked done because an
+ * action targeted it and the action reported success, with the report kept as
+ * evidence — not because the model said it was done.
  */
 function updateLedgerFromStep(
   ledger: Ledger,
-  task: Task,
+  commands: string[],
   results: ActResult[],
   description: string
 ): Ledger {
   let next = ledger
+  const haystack = commands.join('\n')
 
-  for (const r of results) {
-    if (r.ok && /=\s*\S+/.test(r.note)) {
+  for (const result of results) {
+    if (!result.ok) continue
+
+    // An item is satisfied when a successful action named it.
+    for (const item of next.items) {
+      if (item.status === 'done') continue
+      const named = haystack.includes(item.id) || result.note.includes(item.id)
+      if (!named) continue
+      next = applyMutation(next, {
+        op: 'setItemStatus',
+        id: item.id,
+        status: 'done',
+        evidence: `frame ${result.frameId}: ${result.note}`
+      }).ledger
+    }
+
+    if (/=\s*\S+/.test(result.note)) {
       next = applyMutation(next, {
         op: 'addFact',
-        claim: r.note,
-        source: `frame ${r.frameId}`,
+        claim: result.note,
+        source: `frame ${result.frameId}`,
         observedAt: Date.now()
       }).ledger
     }
   }
 
-  // Cheap, honest completeness signal: if the description is empty we cannot
+  // A cheap, honest completeness signal: if the description is empty we cannot
   // claim anything, so we do not.
   if (description.trim() !== '' && ledgerComplete(next)) {
     next = applyMutation(next, {

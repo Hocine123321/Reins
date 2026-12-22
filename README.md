@@ -69,6 +69,10 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 
 **The fixture is not a computer.** It cannot show you whether a real app will work. It can show you whether the harness logic is sound, which is the thing that is otherwise impossible to see.
 
+**Ledger items are seeded from the task, not written by the model.** Each task declares the things that must become true, and the harness marks them done only when a successful action named them, with the frame as evidence. That is the mechanism under test, but a real agent would enumerate its own items in a planning step — that is the first roadmap ticket.
+
+**`Move selected` always moves to Region Q1.** The fixture has no destination picker, so the move button has one fixed destination. It is enough to test multi-item tracking; it is not a file manager.
+
 **Wayland is not supported**, and the UI says so rather than failing quietly.
 
 ## Layout

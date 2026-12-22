@@ -92,7 +92,9 @@ export function App(): React.ReactElement {
             setProgress({ done: index, total: subset.length * modes.length, label: `${r.taskId} · ${r.mode}` })
             setLastRun(r)
             setLiveSteps(r.steps)
-          }
+          },
+          onStep: (step) => setLiveSteps((prev) => [...prev.slice(-40), step]),
+          onLedger: (l) => setLiveLedger(l)
         })
         setResult(suite)
         setScreen(renderToDataUrl(executor.desktop, canvasRef.current ?? undefined))

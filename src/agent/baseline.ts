@@ -112,7 +112,7 @@ export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
     verifierEvidence: [],
     noChangeClicks: stats.noChangeClicks,
     interrupts: stats.interrupts,
-    claimed: claimed
+    ...(claimed ? { claimedSummary: claimed } : {})
   } as RunResult
 }
 

@@ -142,7 +142,6 @@ export interface RunResult {
   interrupts: number
   /** What the agent said when it declared completion. Never used for scoring. */
   claimedSummary?: string
-  claimed?: string
 }
 
 export type RunMode = 'naive' | 'harness'

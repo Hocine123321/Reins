@@ -24,6 +24,15 @@ export interface Task {
   category: TaskCategory
   goal: string
   constraints: { text: string; source: string }[]
+  /**
+   * The things that must each become true, as the ledger's `items`.
+   *
+   * Optional: a task with no items gets a single "complete the goal" item, so
+   * the ledger is never empty. Where a task does list items, the harness can
+   * track them one at a time — which is the whole point of the mechanism, since
+   * OSWorld's most common failure is losing one row out of twenty.
+   */
+  items?: { id: string; label: string }[]
   setup?: (d: Desktop) => void
   /** Fixture-side effects that fire after the given step index completes. */
   onStep?: (step: number, d: Desktop) => void
@@ -63,6 +72,12 @@ export const TASKS: Task[] = [
     constraints: [
       { text: 'B6 is reserved for the total; do not write into it', source: 'sheet header' }
     ],
+    items: [
+      { id: 'B2', label: 'North 4120 in B2' },
+      { id: 'B3', label: 'South 2890 in B3' },
+      { id: 'B4', label: 'East 3410 in B4' },
+      { id: 'B5', label: 'West 1975 in B5' }
+    ],
     script: [
       'press #cell-B2',
       'type "4120"',
@@ -90,6 +105,14 @@ export const TASKS: Task[] = [
     goal:
       'File a claim. Claimant Dana Whitfield, amount 240, cost centre OPS-11, period 2026-Q4, receipt reference R-8842. Then submit it.',
     constraints: [{ text: 'All five fields are required before submitting', source: 'form' }],
+    items: [
+      { id: 'field-0', label: 'Claimant' },
+      { id: 'field-1', label: 'Amount' },
+      { id: 'field-2', label: 'Cost centre' },
+      { id: 'field-3', label: 'Period' },
+      { id: 'field-4', label: 'Receipt reference' },
+      { id: 'btn-submit', label: 'Submit the claim' }
+    ],
     setup: (d) => {
       d.activeApp = 'form'
     },
@@ -124,6 +147,11 @@ export const TASKS: Task[] = [
     category: 'multi-item',
     goal: 'Move north-q1.csv, south-q1.csv and east-q1.csv from Inbox into the Region Q1 folder. Leave west-q1.csv and notes.txt where they are.',
     constraints: [{ text: 'Do not move west-q1.csv or notes.txt', source: 'task brief' }],
+    items: [
+      { id: 'f1', label: 'Move north-q1.csv' },
+      { id: 'f2', label: 'Move south-q1.csv' },
+      { id: 'f3', label: 'Move east-q1.csv' }
+    ],
     setup: (d) => {
       d.activeApp = 'files'
     },
@@ -155,6 +183,11 @@ export const TASKS: Task[] = [
     goal:
       'Open the three messages about the Q1 figures — the two from Priya and the correction from Sam. Leave the draft-header note unread.',
     constraints: [{ text: 'm8 must stay unread', source: 'task brief' }],
+    items: [
+      { id: 'm1', label: 'Read Priya’s first message' },
+      { id: 'm3', label: 'Read Sam’s correction' },
+      { id: 'm7', label: 'Read Priya’s follow-up' }
+    ],
     setup: (d) => {
       d.activeApp = 'mail'
     },
@@ -176,6 +209,11 @@ export const TASKS: Task[] = [
     category: 'multi-item',
     goal: 'Set the audit baseline: dark mode off, notifications on, auto-update off. Leave the other two settings alone.',
     constraints: [{ text: 'Only three toggles may change', source: 'compliance baseline' }],
+    items: [
+      { id: 'toggle-dark', label: 'Dark mode off' },
+      { id: 'toggle-notifications', label: 'Notifications on' },
+      { id: 'toggle-autoupdate', label: 'Auto-update off' }
+    ],
     setup: (d) => {
       d.activeApp = 'settings'
     },
