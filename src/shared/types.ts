@@ -153,9 +153,31 @@ export interface RunResult {
   interrupts: number
   /** What the agent said when it declared completion. Never used for scoring. */
   claimedSummary?: string
+  /** What the planner produced, and how it compares with the task's own list. */
+  plan?: PlanReport
 }
 
 export type RunMode = 'naive' | 'harness'
+
+/** One thing that must become true, as the planner writes it. */
+export interface PlannedItem {
+  id: string
+  label: string
+}
+
+/** What the planner produced, and how it compares with the task's own list. */
+export interface PlanReport {
+  /** Where the items that seeded the ledger came from. */
+  source: 'planner' | 'task'
+  /** What the planner returned; empty when it was not called or produced nothing. */
+  produced: PlannedItem[]
+  /** Task item ids the planner did not produce. */
+  missed: string[]
+  /** Planner item ids the task does not declare. */
+  extra: string[]
+  /** Why the planner was skipped, or why it produced nothing. */
+  note?: string
+}
 
 export interface ProviderInfo {
   id: 'mock' | 'openrouter'

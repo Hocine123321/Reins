@@ -5,12 +5,15 @@ import type {
   ActResult,
   Command,
   Executor,
+  PlanReport,
+  PlannedItem,
   RunMode,
   RunResult,
   Screenshot,
   StepRecord,
   TokenUsage
 } from '../shared/types'
+import { diffPlan, parsePlan, PLAN_SYSTEM } from '../shared/plan'
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
 import { verify } from './verifier'
@@ -69,17 +72,58 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     ledger = applyMutation(ledger, { op: 'addConstraint', text: c.text, source: c.source }).ledger
   }
 
-  // Seed the items. Without these the ledger is a goal and some prose, and the
-  // mechanism the whole design rests on — tracking many things at once so none
-  // is silently dropped — is never exercised.
-  const items = task.items ?? [{ id: 'goal', label: 'Complete the goal as written' }]
+  // The planner: one call that reads the goal and names what must become
+  // true. The task's own items are the floor, not the source — seeding them
+  // would mean the harness was handed its own answers.
+  const declaredItems: PlannedItem[] = task.items ?? [
+    { id: 'goal', label: 'Complete the goal as written' }
+  ]
+  let produced: PlannedItem[] = []
+  let planNote: string | undefined
+  let usage = emptyUsage()
+
+  if (mode === 'harness' && provider.id !== 'mock') {
+    try {
+      const planned = await provider.complete(models.worker, {
+        system: PLAN_SYSTEM,
+        user: `GOAL (verbatim): ${task.goal}`,
+        maxTokens: 260
+      })
+      usage = addUsage(usage, planned.usage)
+      produced = parsePlan(planned.text)
+      if (produced.length === 0) {
+        planNote = 'the planner returned no parsable item; the task’s own list was used instead'
+      }
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err)
+      planNote = `the planner call failed (${why}); the task’s own list was used instead`
+    }
+  } else if (provider.id === 'mock') {
+    // A scripted oracle has no judgement: it replays the task's own list.
+    planNote = 'mock brain: the planner is not called; the task’s own list was used'
+  }
+
+  const items = produced.length > 0 ? produced : declaredItems
   for (const item of items) {
     ledger = applyMutation(ledger, { op: 'addItem', id: item.id, label: item.label }).ledger
   }
 
+  // The diff is what makes a miss visible: the planner's list is the one the
+  // ledger runs on, and the task's own list is kept beside it for comparison.
+  const planDiff =
+    produced.length > 0
+      ? diffPlan(declaredItems, produced)
+      : { missed: [] as string[], extra: [] as string[] }
+  const planReport: PlanReport = {
+    source: produced.length > 0 ? 'planner' : 'task',
+    produced,
+    missed: planDiff.missed,
+    extra: planDiff.extra,
+    ...(planNote ? { note: planNote } : {})
+  }
+
   const trajectory: TrajectoryStep[] = []
   const steps: StepRecord[] = []
-  let usage = emptyUsage()
   let previousBands: PromptBands | undefined
   let hint = ''
   let finished = false
@@ -288,7 +332,8 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     verifierEvidence,
     noChangeClicks: stats.noChangeClicks,
     interrupts: stats.interrupts,
-    ...(claimedSummary ? { claimedSummary } : {})
+    ...(claimedSummary ? { claimedSummary } : {}),
+    plan: planReport
   } as RunResult
 }
 

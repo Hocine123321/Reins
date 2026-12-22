@@ -1,6 +1,7 @@
 import React from 'react'
 import type { Ledger } from '../../shared/ledger'
 import type { RunResult } from '../../shared/types'
+import { taskById } from '../../tasks/tasks'
 
 interface Props {
   ledger: Ledger | null
@@ -32,6 +33,9 @@ export function LedgerView({ ledger, lastRun }: Props): React.ReactElement {
       </>
     )
   }
+
+  const plan = lastRun?.plan
+  const declared = lastRun ? (taskById(lastRun.taskId)?.items ?? []) : []
 
   return (
     <>
@@ -70,6 +74,91 @@ export function LedgerView({ ledger, lastRun }: Props): React.ReactElement {
                 </li>
               ))}
             </ul>
+          </div>
+        </>
+      )}
+
+      {plan && (
+        <>
+          <h2>Planner</h2>
+          <div className="card">
+            <div className="row" style={{ marginBottom: 10 }}>
+              <span className={`pill ${plan.source === 'planner' ? 'ok' : 'warn'}`}>
+                {plan.source === 'planner' ? 'planner items' : 'task items'}
+              </span>
+              <span className="muted">
+                {plan.source === 'planner'
+                  ? `${plan.produced.length} item${plan.produced.length === 1 ? '' : 's'} written by a model from the goal`
+                  : 'the ledger used the items the task declares'}
+              </span>
+            </div>
+            {plan.note && (
+              <p className="muted" style={{ marginTop: 0 }}>
+                {plan.note}
+              </p>
+            )}
+            {plan.produced.length > 0 && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Produced item</th>
+                    <th>What must become true</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {plan.produced.map((item) => (
+                    <tr key={item.id}>
+                      <td className="mono">{item.id}</td>
+                      <td>{item.label}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {plan.source === 'planner' && declared.length > 0 && (
+              <>
+                <p className="muted" style={{ margin: '12px 0 0' }}>
+                  Against the task’s own list — matched by id:
+                </p>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Task item</th>
+                      <th>Task’s wording</th>
+                      <th>Planner</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {declared.map((item) => {
+                      const missed = plan.missed.includes(item.id)
+                      return (
+                        <tr key={item.id}>
+                          <td className="mono">{item.id}</td>
+                          <td>{item.label}</td>
+                          <td>
+                            <span className={`pill ${missed ? 'bad' : 'ok'}`}>
+                              {missed ? 'not produced' : 'produced'}
+                            </span>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                {plan.extra.length > 0 && (
+                  <p className="muted" style={{ marginBottom: 0 }}>
+                    Planner ids the task does not declare:{' '}
+                    <span className="mono">{plan.extra.join(', ')}</span>
+                  </p>
+                )}
+                {plan.missed.length > 0 && (
+                  <div className="note">
+                    The planner produced no item with these ids. Compare the wording above before treating it as a
+                    missed requirement — an id the planner renamed is not a requirement it missed.
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </>
       )}
