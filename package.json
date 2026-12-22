@@ -4,6 +4,7 @@
   "private": true,
   "description": "Harness Lab — measuring whether a task ledger and an independent verifier make a computer-use agent finish the job.",
   "license": "MIT",
+  "author": "Harness Lab",
   "main": "./out/main/index.js",
   "engines": {
     "node": ">=20"
@@ -14,7 +15,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "score": "tsx scripts/score.ts",
-    "smoke": "electron . --smoke",
+    "smoke": "electron . --smoke --no-sandbox",
     "dist:linux": "electron-vite build && electron-builder --linux AppImage deb"
   },
   "dependencies": {

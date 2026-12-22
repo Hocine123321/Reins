@@ -12,16 +12,54 @@ OpenAI's Skydive is not a smarter model — its accuracy on OSWorld 2.1 is *unch
 
 That is the claim this app tests.
 
-## Run it
+## How to test it
+
+There are three levels, and only the first one runs without a computer.
+
+### 1. The logic, with no install at all
+
+CI does this on every push. Open the **Actions** tab, pick the latest *CI* run, and read the **Typecheck, test, score** job:
+
+- unit tests for the DSL, the ledger's refusals, the prompt bands and the fixture;
+- the whole 20-task suite scored headless, **twice**, compared by digest — a moving digest fails the run;
+- `dist/report.md` attached as the **harness-lab-report** artifact.
+
+That artifact is the first real answer: baseline and harness side by side, per task, with evidence.
+
+### 2. The app itself
+
+The `Package Linux` job produces `AppImage` and `.deb` as the **harness-lab-linux** artifact. Download them, then on any Linux machine:
+
+```bash
+chmod +x "Harness Lab-0.1.0.AppImage"
+./"Harness Lab-0.1.0.AppImage"
+# or
+sudo apt install ./harness-lab_0.1.0_amd64.deb
+```
+
+The `Electron launches` job already proves the window reaches `did-finish-load` under `xvfb`, so a green run there means the app starts.
+
+### 3. The thesis, which needs a real model
+
+Only this level tests the actual claim. In the app: **Run → OpenRouter → paste a key → Run all 20 tasks**. Expect a few dollars; 40 runs at up to 30 steps each is not free.
+
+Then read the **Lift** number. Below 1.15× and the harness is not earning its complexity — a real result, not a failure, and the reason the app exists.
+
+### What each level proves
+
+| Level | Proves | Does not prove |
+|---|---|---|
+| CI tests + score | the loops agree, the fixture is sound, the run is deterministic | anything about a real model |
+| Packaged app | it starts and renders on Linux | that the harness helps |
+| Real-model run | **the thesis** | that a real desktop will cooperate |
+
+### Running it locally, if you have a terminal
 
 ```bash
 pnpm install
-pnpm dev            # the app, in mock mode, no key needed
+pnpm typecheck && pnpm test && pnpm score   # level 1
+pnpm dev                                     # level 2, in mock mode
 ```
-
-Press **Run** on the Run tab. The suite scores all 20 tasks in both modes and opens Results.
-
-To use a real model, enter an OpenRouter key on the Run tab and switch the brain to OpenRouter. The key is held in memory, sent only to `openrouter.ai`, and never written to disk.
 
 ## What is measured
 

@@ -4,9 +4,17 @@ copyright: MIT
 directories:
   buildResources: build
   output: release
+# Keep electron-builder's defaults (which include production node_modules —
+# `@napi-rs/canvas` is required at runtime by the main process) and only exclude
+# what must not ship. Listing positive patterns instead would drop the native
+# module and the packaged app would fail to start.
 files:
-  - out/**
-  - package.json
+  - '!src/**'
+  - '!scripts/**'
+  - '!test/**'
+  - '!docs/**'
+  - '!**/*.ts'
+  - '!**/*.map'
 asarUnpack:
   - '**/*.node'
 linux:
