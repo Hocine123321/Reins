@@ -8,7 +8,17 @@ import { FILE_LIST, FOLDER_LIST, fileRect, folderRect, visibleEntries } from './
 import { FORM, fieldRect, submitRect } from './apps/form'
 import { SETTINGS, toggleRect } from './apps/settings'
 
-function text(ctx: Ctx2D, value: string, x: number, y: number, colour = COLORS.text, font = '13px sans-serif'): void {
+function text(
+  ctx: Ctx2D,
+  value: string,
+  x: number,
+  y: number,
+  // `COLORS` is `as const`, so without an explicit `string` here the parameter
+  // is inferred as the literal type of `COLORS.text` and every other colour is
+  // rejected.
+  colour: string = COLORS.text,
+  font = '13px sans-serif'
+): void {
   ctx.fillStyle = colour
   ctx.font = font
   ctx.fillText(value, x, y)
@@ -118,7 +128,14 @@ function mailApp(ctx: Ctx2D, desktop: Desktop): void {
       ctx.arc(r.x + 14, r.y + 20, 4, 0, Math.PI * 2)
       ctx.fill()
     }
-    text(ctx, ellipsize(ctx, m.subject, r.w - 40), r.x + 28, r.y + 22, m.read ? COLORS.text : COLORS.white, `${m.read ? '' : '600 '}13px sans-serif`)
+      text(
+        ctx,
+        ellipsize(ctx, m.subject, r.w - 40),
+        r.x + 28,
+        r.y + 22,
+        m.read ? COLORS.text : COLORS.white,
+        m.read ? '13px sans-serif' : '600 13px sans-serif'
+      )
     text(ctx, ellipsize(ctx, m.from, r.w - 40), r.x + 28, r.y + 44, COLORS.muted, '12px sans-serif')
   })
 

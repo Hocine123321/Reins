@@ -1,4 +1,4 @@
-import type { Rect } from '../../shared/types'
+import type { Rect } from '../../../shared/types'
 
 export const SHEET_COLS = ['A', 'B', 'C', 'D'] as const
 export const SHEET_ROWS = [1, 2, 3, 4, 5, 6] as const

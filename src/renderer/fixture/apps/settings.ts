@@ -1,4 +1,4 @@
-import type { Rect } from '../../shared/types'
+import type { Rect } from '../../../shared/types'
 
 export interface Toggle {
   id: string
