@@ -27,6 +27,7 @@ export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
   const startedAt = Date.now()
 
   await executor.reset(task.id)
+  provider.reset?.()
 
   const history: string[] = []
   const steps: StepRecord[] = []

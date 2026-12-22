@@ -58,6 +58,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   const startedAt = Date.now()
 
   await executor.reset(task.id)
+  provider.reset?.()
 
   let ledger = createLedger(task.goal)
   for (const c of task.constraints) {

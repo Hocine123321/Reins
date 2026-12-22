@@ -18,6 +18,7 @@ export class FixtureExecutor implements Executor {
 
   readonly desktop = new Desktop()
   private task: Task | undefined
+  private cached: { fingerprint: string; dataUrl: string } | null = null
 
   /** The task the fixture is currently set up for, so a scripted provider can follow it. */
   get currentTask(): Task | undefined {
@@ -37,14 +38,23 @@ export class FixtureExecutor implements Executor {
 
   async reset(taskId: string): Promise<void> {
     this.desktop.reset()
+    this.cached = null
     this.task = taskById(taskId)
     this.task?.setup?.(this.desktop)
     if (this.task?.motion) this.desktop.motion = this.task.motion.map((m) => ({ ...m }))
   }
 
   async screenshot(): Promise<Screenshot> {
+    // Rendering a 1280×800 PNG per step is the bulk of a suite's cost, and most
+    // steps do not change the screen. Reuse the last frame when the desktop is
+    // byte-identical — it genuinely is the same picture.
+    const fingerprint = this.desktop.fingerprint()
+    if (this.cached === null || this.cached.fingerprint !== fingerprint) {
+      this.cached = { fingerprint, dataUrl: this.render(this.desktop) }
+    }
+
     return {
-      dataUrl: this.render(this.desktop),
+      dataUrl: this.cached.dataUrl,
       width: 1280,
       height: 800,
       frameId: this.desktop.frameId,

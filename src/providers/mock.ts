@@ -26,6 +26,11 @@ export class MockProvider implements Provider {
     private readonly batch = 6
   ) {}
 
+  reset(): void {
+    this.cursor = 0
+    this.lastScript = null
+  }
+
   async complete(_model: string, opts: CompleteOptions): Promise<CompleteResult> {
     const script = this.scriptFor()
     if (script !== this.lastScript) {

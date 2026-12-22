@@ -18,6 +18,12 @@ export interface CompleteResult {
 export interface Provider {
   readonly id: 'mock' | 'openrouter'
   readonly label: string
+  /**
+   * Called once before each run. Stateful providers (the scripted one) must
+   * start from the beginning; a provider whose cursor survives into the next
+   * run silently returns nothing.
+   */
+  reset?(): void
   complete(model: string, opts: CompleteOptions): Promise<CompleteResult>
   /** A bounded, typed question — the "decider" tier. */
   decide(model: string, question: string, options: string[]): Promise<string>
