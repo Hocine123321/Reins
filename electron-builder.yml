@@ -17,6 +17,9 @@ files:
   - '!**/*.map'
 asarUnpack:
   - '**/*.node'
+# URL-safe names. The default is "Harness Lab-0.1.0.AppImage", and a space in a
+# download link is a broken link on half the internet.
+artifactName: HarnessLab-${version}-${arch}.${ext}
 linux:
   target:
     - AppImage

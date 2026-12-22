@@ -28,14 +28,19 @@ That artifact is the first real answer: baseline and harness side by side, per t
 
 ### 2. The app itself
 
-The `Package Linux` job produces `AppImage` and `.deb` as the **harness-lab-linux** artifact. Download them, then on any Linux machine:
+Every push to `main` publishes a rolling build to the **[latest release](https://github.com/Hocine123321/harness-lab/releases/tag/latest)**, which needs no login to download:
 
 ```bash
-chmod +x "Harness Lab-0.1.0.AppImage"
-./"Harness Lab-0.1.0.AppImage"
-# or
-sudo apt install ./harness-lab_0.1.0_amd64.deb
+wget https://github.com/Hocine123321/harness-lab/releases/latest/download/HarnessLab-0.1.0-x86_64.AppImage
+chmod +x HarnessLab-0.1.0-x86_64.AppImage
+./HarnessLab-0.1.0-x86_64.AppImage
+
+# or, Debian/Ubuntu
+wget https://github.com/Hocine123321/harness-lab/releases/latest/download/HarnessLab-0.1.0-amd64.deb
+sudo apt install ./HarnessLab-0.1.0-amd64.deb
 ```
+
+The same files are attached to each CI run as the `harness-lab-linux` artifact — but artifacts expire and need a login, so prefer the release.
 
 The `Electron launches` job already proves the window reaches `did-finish-load` under `xvfb`, so a green run there means the app starts.
 
@@ -69,7 +74,7 @@ pnpm dev                                     # level 2, in mock mode
 | **Lift** (harness ÷ baseline) | The number the thesis stands or falls on. Below 1.15× and the harness is not earning its complexity |
 | **Prefix stability** | Bands 1–3 byte-identical between steps. Below 90% and the provider re-reads the whole prompt every step, silently, at about a second each |
 | **Median / p95 latency** | Capture to first action |
-| **Misclicks** | Clicks that produced no visible change |
+| **Misclicks** | Clicks that landed on no control at all — the fixture's proxy for a stale or wrong coordinate |
 | **Steps, tokens** | Cost per completed task |
 
 Scores come from each task's own `check()` predicate over real desktop state. **Never** from what the agent says it did — there is a test that asserts a lying `done` cannot turn a failure into a pass.

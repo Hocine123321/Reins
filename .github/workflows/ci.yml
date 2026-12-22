@@ -158,9 +158,12 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Attach to the release
-    if: github.event_name == 'release'
-    needs: [package]
+    name: Publish the latest build
+    # Artifacts need a GitHub login to download. A release asset does not, so
+    # every push to main refreshes a rolling `latest` release with a stable,
+    # public download URL.
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [package, smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -170,8 +173,34 @@ jobs:
           name: harness-lab-linux
           path: dist
 
+      - name: List what will be published
+        run: ls -la dist
+
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: latest
+          name: Harness Lab — latest build
+          make_latest: 'true'
+          fail_on_unmatched_files: false
+          body: |
+            Built from `${{ github.sha }}` on `${{ github.ref_name }}`.
+
+            **Install on Linux**
+
+            ```bash
+            # AppImage — no install, just run it
+            chmod +x HarnessLab-*.AppImage
+            ./HarnessLab-*.AppImage
+
+            # or Debian/Ubuntu
+            sudo apt install ./HarnessLab-*_amd64.deb
+            ```
+
+            This build passes typecheck, the unit tests, the deterministic
+            score, and the Electron launch check. It has **not** been run
+            against a real model — the lift figure needs an OpenRouter key and
+            a machine you are sitting in front of.
           files: |
             dist/*.AppImage
             dist/*.deb
+            dist/latest-linux.yml

@@ -252,9 +252,11 @@ export class Desktop {
     const note = this.dispatch(target)
     this.frameId += 1
     if (this.fingerprint() === before) {
-      this.noChangeClicks += 1
-      this.log.push(`${target.id} — no visible change`)
-      return { ok: false, note: `${note}; nothing changed on screen` }
+      // Hitting a real control that was already in that state is not a
+      // misclick — clicking an already-selected cell changes nothing and that
+      // is the correct outcome. Only a click that lands on nothing counts.
+      this.log.push(`${target.id} — ${note} (no visible change)`)
+      return { ok: true, note: `${note}; nothing needed to change` }
     }
     this.log.push(`${target.id} — ${note}`)
     return { ok: true, note }
