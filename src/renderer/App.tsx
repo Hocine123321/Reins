@@ -7,7 +7,7 @@ import { X11ProxyExecutor } from './executors/x11'
 import { runSuite, type SuiteResult } from '../eval/runner'
 import { renderReportMarkdown } from '../eval/report'
 import { renderToDataUrl } from './fixture/renderBrowser'
-import type { ExecutorCapability, RunMode, RunResult, StepRecord } from '../shared/types'
+import type { ExecutorCapability, RunMode, RunResult, StepRecord, UndoEntry } from '../shared/types'
 import type { Ledger } from '../shared/ledger'
 import { Lab } from './views/Lab'
 import { RunView } from './views/Run'
@@ -35,6 +35,8 @@ export function App(): React.ReactElement {
   const [liveSteps, setLiveSteps] = useState<StepRecord[]>([])
   const [liveLedger, setLiveLedger] = useState<Ledger | null>(null)
   const [lastRun, setLastRun] = useState<RunResult | null>(null)
+  /** The undo journal of the last run, newest last. Empty when nothing can be undone. */
+  const [undo, setUndo] = useState<UndoEntry[]>([])
   const [screen, setScreen] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -73,6 +75,7 @@ export function App(): React.ReactElement {
   useEffect(() => {
     // A frame from the other desktop would be a lie in the Lab preview.
     setScreen('')
+    setUndo([])
     if (desktop === 'x11') void refreshCapability()
     else setCapability(null)
   }, [desktop, refreshCapability])
@@ -99,6 +102,8 @@ export function App(): React.ReactElement {
       fixture.desktop.reset()
       task.setup?.(fixture.desktop)
       if (task.motion) fixture.desktop.motion = task.motion.map((m) => ({ ...m }))
+      // A preview resets the fixture, which clears its undo journal.
+      setUndo([])
       setScreen(renderToDataUrl(fixture.desktop, canvasRef.current ?? undefined))
     },
     [desktop, fixture, tasks, x11]
@@ -128,6 +133,7 @@ export function App(): React.ReactElement {
       setLiveSteps([])
       setLiveLedger(null)
       setLastRun(null)
+      setUndo([])
 
       const modes: RunMode[] = ['naive', 'harness']
       setProgress({ done: 0, total: subset.length * modes.length, label: 'starting' })
@@ -156,6 +162,8 @@ export function App(): React.ReactElement {
         })
         setResult(suite)
         if (desktop === 'fixture') {
+          // The undo journal of the last run is what the Results tab reverts.
+          setUndo([...fixture.desktop.journal])
           setScreen(renderToDataUrl(fixture.desktop, canvasRef.current ?? undefined))
         }
         setTab('results')
@@ -173,6 +181,15 @@ export function App(): React.ReactElement {
     const task = tasks.find((t) => t.id === id)
     if (task) void run([task])
   }, [run, tasks])
+
+  const undoLastRun = useCallback(() => {
+    // Revert the last run's mutations in reverse order, newest first, until
+    // the journal is empty.
+    let reverted = fixture.desktop.undoLast()
+    while (reverted !== null) reverted = fixture.desktop.undoLast()
+    setUndo([])
+    setScreen(renderToDataUrl(fixture.desktop, canvasRef.current ?? undefined))
+  }, [fixture])
 
   const report = result ? renderReportMarkdown(result) : ''
 
@@ -242,7 +259,9 @@ export function App(): React.ReactElement {
           />
         )}
 
-        {tab === 'results' && <Results result={result} report={report} lastRun={lastRun} />}
+        {tab === 'results' && (
+          <Results result={result} report={report} lastRun={lastRun} undo={undo} onUndo={undoLastRun} />
+        )}
         {tab === 'ledger' && <LedgerView ledger={liveLedger} lastRun={lastRun} />}
         {tab === 'telemetry' && <Telemetry result={result} steps={liveSteps} />}
       </main>

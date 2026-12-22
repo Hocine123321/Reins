@@ -159,6 +159,25 @@ export interface RunResult {
 
 export type RunMode = 'naive' | 'harness'
 
+/** One value the agent changed, with what it was before. */
+export interface UndoChange {
+  /** A cell, a form field, a settings toggle, or a file's folder. */
+  kind: 'cell' | 'field' | 'toggle' | 'file'
+  /** The identifier the revert targets: cell ref, field index, toggle id, file id. */
+  target: string
+  /** Named the way it appears on screen: "cell B2", "field Amount". */
+  what: string
+  before: string
+  after: string
+}
+
+/** One action in the undo journal: the command, and the prior values it changed. */
+export interface UndoEntry {
+  /** The command that made the change. */
+  action: string
+  changes: UndoChange[]
+}
+
 /** One thing that must become true, as the planner writes it. */
 export interface PlannedItem {
   id: string

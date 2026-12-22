@@ -1,5 +1,7 @@
 import type { ActResult, Command, Element, Executor, ExecutorCapability, Screenshot } from '../../shared/types'
+import { formatCommand } from '../../shared/dsl'
 import { Desktop } from '../../renderer/fixture/desktop'
+import { changesBetween } from '../../renderer/fixture/undo'
 import { taskById } from '../../tasks/tasks'
 import type { Task } from '../../tasks/tasks'
 
@@ -71,6 +73,15 @@ export class FixtureExecutor implements Executor {
   }
 
   async act(cmd: Command): Promise<ActResult> {
+    const before = this.desktop.snapshot()
+    const result = this.perform(cmd)
+    // Record the prior value of every cell, field and toggle the action
+    // changed, plus the folder of every file it moved.
+    this.desktop.record(formatCommand(cmd), changesBetween(before, this.desktop.snapshot()))
+    return result
+  }
+
+  private perform(cmd: Command): ActResult {
     const frameId = this.desktop.frameId
     const fail = (note: string): ActResult => ({ ok: false, note, frameId })
 

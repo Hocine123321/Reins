@@ -1,4 +1,4 @@
-import type { AppId, Element, Rect } from '../../shared/types'
+import type { AppId, Element, Rect, UndoChange, UndoEntry } from '../../shared/types'
 import { APP_ORDER, APP_TITLE, CONTENT, dockRect, contains } from './layout'
 import * as sheet from './apps/sheet'
 import * as mail from './apps/mail'
@@ -51,6 +51,9 @@ export class Desktop {
   interrupts = 0
   heldKeys: string[] = []
 
+  /** The undo journal of the run: one entry per action that changed a value. */
+  journal: UndoEntry[] = []
+
   motion: Motion[] = []
   private offsets: Record<string, { dx: number; dy: number }> = {}
 
@@ -69,6 +72,71 @@ export class Desktop {
     this.heldKeys = []
     this.motion = []
     this.offsets = {}
+    this.journal = []
+  }
+
+  /**
+   * Record one action's prior values, so the action can be undone.
+   *
+   * An action that changed none of the values an agent sets is not journalled:
+   * a click that only moved the selection has nothing to revert.
+   */
+  record(action: string, changes: UndoChange[]): void {
+    if (changes.length === 0) return
+    this.journal.push({ action, changes })
+  }
+
+  /**
+   * Revert the most recent action using the prior values it recorded.
+   *
+   * The changes are applied in reverse order, and the entry is popped whether
+   * or not anything visible changed. Returns the reverted entry, or null when
+   * the journal is empty.
+   */
+  undoLast(): UndoEntry | null {
+    const entry = this.journal.pop()
+    if (!entry) return null
+
+    for (let i = entry.changes.length - 1; i >= 0; i -= 1) {
+      const change = entry.changes[i]
+      if (!change) continue
+
+      switch (change.kind) {
+        case 'cell': {
+          const selected = this.sheet.selected
+          this.sheet = { ...sheet.setCell(this.sheet, change.target, change.before), selected }
+          break
+        }
+
+        case 'field': {
+          this.form = form.setField(this.form, Number(change.target), change.before)
+          break
+        }
+
+        case 'toggle': {
+          const index = this.settings.toggles.findIndex((t) => t.id === change.target)
+          const want = change.before === 'on'
+          if (index >= 0 && this.settings.toggles[index]?.value !== want) {
+            this.settings = settings.flip(this.settings, index)
+          }
+          break
+        }
+
+        case 'file': {
+          this.files = {
+            ...this.files,
+            entries: this.files.entries.map((e) =>
+              e.id === change.target ? { ...e, folder: change.before } : e
+            )
+          }
+          break
+        }
+      }
+    }
+
+    this.frameId += 1
+    this.log.push(`undo: ${entry.action}`)
+    return entry
   }
 
   /** Fire fixture-side effects that happen between steps. */

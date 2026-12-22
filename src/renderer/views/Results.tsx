@@ -1,11 +1,14 @@
 import React from 'react'
 import type { SuiteResult } from '../../eval/runner'
-import type { RunResult } from '../../shared/types'
+import type { RunResult, UndoEntry } from '../../shared/types'
 
 interface Props {
   result: SuiteResult | null
   report: string
   lastRun: RunResult | null
+  /** The undo journal of the last run, oldest first. */
+  undo: UndoEntry[]
+  onUndo: () => void
 }
 
 function download(name: string, text: string): void {
@@ -22,7 +25,7 @@ function download(name: string, text: string): void {
  * Results: the only number that matters, and the numbers that decide whether to
  * trust it.
  */
-export function Results({ result, report, lastRun }: Props): React.ReactElement {
+export function Results({ result, report, lastRun, undo, onUndo }: Props): React.ReactElement {
   if (!result) {
     return (
       <>
@@ -151,6 +154,52 @@ export function Results({ result, report, lastRun }: Props): React.ReactElement 
             ))}
           </tbody>
         </table>
+      </div>
+
+      <h2>Undo</h2>
+      <div className="card">
+        <div className="row" style={{ marginBottom: 10 }}>
+          <button className="ghost" disabled={undo.length === 0} onClick={onUndo}>
+            Undo the last run
+          </button>
+          <span className="muted">
+            {undo.length > 0
+              ? `${undo.length} action${undo.length === 1 ? '' : 's'} recorded — the prior value of every cell, field and toggle, and the folder of every file a move changed.`
+              : result.executor === 'x11'
+                ? 'The X11 desktop has no undo journal: it is recorded on the fixture desktop only.'
+                : 'Nothing is left to undo.'}
+          </span>
+        </div>
+        {undo.length > 0 && (
+          <>
+            <table>
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>What changed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...undo].reverse().map((entry, i) => (
+                  <tr key={i}>
+                    <td className="mono">{entry.action}</td>
+                    <td>
+                      {entry.changes.map((change, j) => (
+                        <div key={j} className="mono">
+                          {change.what}: {change.before === '' ? '(empty)' : change.before} →{' '}
+                          {change.after === '' ? '(empty)' : change.after}
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="note">
+              Reverted in the order shown, newest first. The journal is cleared by a new run or by previewing a task.
+            </div>
+          </>
+        )}
       </div>
 
       {lastRun && lastRun.verifierEvidence.length > 0 && (

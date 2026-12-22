@@ -118,6 +118,8 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 
 **`Move selected` always moves to Region Q1.** The fixture has no destination picker, so the move button has one fixed destination. It is enough to test multi-item tracking; it is not a file manager.
 
+**Undo is recorded on the fixture desktop only.** The fixture journals the prior value of every cell, field and toggle an action changed, plus the folder of every file a move changed, and the Results tab can revert the last run's actions in reverse order. A real X11 desktop has no such journal: the app cannot undo what it did to a machine it does not own, and the Results tab says so.
+
 **Wayland is not supported**, and the UI says so rather than failing quietly.
 
 ## Layout
