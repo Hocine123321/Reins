@@ -34,10 +34,12 @@ jobs:
         with:
           version: 9
 
+      # No lockfile is committed yet, so pnpm's cache cannot be keyed on it —
+      # `cache: pnpm` fails the step outright when pnpm-lock.yaml is absent.
+      # Add `cache: pnpm` back once the lockfile is in the repository.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
 
       # No lockfile is committed yet, so the first run generates one. Switch to
       # --frozen-lockfile once pnpm-lock.yaml is in the repository.
@@ -91,10 +93,12 @@ jobs:
         with:
           version: 9
 
+      # No lockfile is committed yet, so pnpm's cache cannot be keyed on it —
+      # `cache: pnpm` fails the step outright when pnpm-lock.yaml is absent.
+      # Add `cache: pnpm` back once the lockfile is in the repository.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
 
       - run: pnpm install --no-frozen-lockfile
 
@@ -126,10 +130,12 @@ jobs:
         with:
           version: 9
 
+      # No lockfile is committed yet, so pnpm's cache cannot be keyed on it —
+      # `cache: pnpm` fails the step outright when pnpm-lock.yaml is absent.
+      # Add `cache: pnpm` back once the lockfile is in the repository.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
 
       - run: pnpm install --no-frozen-lockfile
 
