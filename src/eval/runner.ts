@@ -1,4 +1,4 @@
-import type { Executor, RunMode, RunResult, StepRecord } from '../shared/types'
+import type { Executor, RunMode, RunResult, Screenshot, StepRecord } from '../shared/types'
 import type { Ledger } from '../shared/ledger'
 import type { Provider } from '../providers'
 import { TASKS, type Task } from '../tasks/tasks'
@@ -16,6 +16,8 @@ export interface SuiteOptions {
   onStep?: (step: StepRecord) => void
   /** Emitted while the harness works, so the ledger view is live rather than dead. */
   onLedger?: (ledger: Ledger) => void
+  /** Called for every screenshot taken, so the Lab can show the live frame. */
+  onShot?: (shot: Screenshot) => void
 }
 
 export interface ModeSummary {
@@ -88,7 +90,8 @@ export async function runSuite(opts: SuiteOptions): Promise<SuiteResult> {
               executor: opts.executor,
               provider: opts.provider,
               models: opts.models,
-              ...(opts.maxSteps ? { maxSteps: opts.maxSteps } : {})
+              ...(opts.maxSteps ? { maxSteps: opts.maxSteps } : {}),
+              ...(opts.onShot ? { onShot: opts.onShot } : {})
             })
           : await runTask({
               task,
@@ -98,6 +101,7 @@ export async function runSuite(opts: SuiteOptions): Promise<SuiteResult> {
               mode,
               ...(opts.onStep ? { onStep: opts.onStep } : {}),
               ...(opts.onLedger ? { onLedger: opts.onLedger } : {}),
+              ...(opts.onShot ? { onShot: opts.onShot } : {}),
               ...(opts.maxSteps ? { maxSteps: opts.maxSteps } : {})
             })
       runs.push(result)

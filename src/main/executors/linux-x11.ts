@@ -3,7 +3,15 @@ import { promisify } from 'node:util'
 import { readFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ActResult, Command, Element, Executor, ExecutorCapability, Screenshot } from '../../shared/types'
+import type {
+  ActResult,
+  CapabilityCheck,
+  Command,
+  Element,
+  Executor,
+  ExecutorCapability,
+  Screenshot
+} from '../../shared/types'
 
 const run = promisify(execFile)
 
@@ -16,6 +24,14 @@ async function which(binary: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+/** Read the pixel size from a PNG's IHDR chunk, so a frame reports its real size. */
+function pngSize(buffer: Buffer): { width: number; height: number } {
+  if (buffer.length >= 24 && buffer.toString('latin1', 1, 4) === 'PNG') {
+    return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
+  }
+  return { width: 0, height: 0 }
 }
 
 /**
@@ -39,26 +55,64 @@ export class LinuxX11Executor implements Executor {
 
   async capability(): Promise<ExecutorCapability> {
     const problems: string[] = []
+    const checks: CapabilityCheck[] = []
 
     this.hasXdotool = await which('xdotool')
-    if (!this.hasXdotool) problems.push('xdotool is not installed (apt install xdotool)')
+    checks.push({
+      label: 'xdotool',
+      ok: this.hasXdotool,
+      detail: this.hasXdotool
+        ? 'found — clicks, drags and keys go through XTest'
+        : 'not found — install it with: sudo apt install xdotool'
+    })
+    if (!this.hasXdotool) problems.push('xdotool is not installed. Install it with: sudo apt install xdotool')
 
-    if (await which('import')) this.captureTool = 'import'
-    else if (await which('scrot')) this.captureTool = 'scrot'
-    else problems.push('no capture tool found (install imagemagick or scrot)')
+    this.captureTool = await this.pickCapture()
+    checks.push({
+      label: 'Capture tool',
+      ok: this.captureTool !== null,
+      detail:
+        this.captureTool !== null
+          ? `found — ${this.captureTool} captures the X root window`
+          : 'not found — install ImageMagick (import) or scrot'
+    })
+    if (this.captureTool === null) problems.push('no screenshot tool: install ImageMagick (import) or scrot')
 
-    if (!process.env.DISPLAY) problems.push('DISPLAY is not set; is there an X server?')
-    const session = process.env.XDG_SESSION_TYPE
-    if (session === 'wayland') {
-      problems.push('this is a Wayland session; the X11 backend will not control the pointer')
+    const display = process.env.DISPLAY ?? ''
+    checks.push({
+      label: 'DISPLAY',
+      ok: display !== '',
+      detail: display !== '' ? `set to ${display}` : 'not set — is an X server running on this machine?'
+    })
+    if (display === '') problems.push('DISPLAY is not set; there is no X server to talk to')
+
+    const wayland = process.env.XDG_SESSION_TYPE === 'wayland'
+    checks.push({
+      label: 'Session',
+      ok: !wayland,
+      detail: wayland
+        ? 'Wayland — the X11 backend cannot control the pointer outside XWayland windows'
+        : 'X11'
+    })
+    if (wayland) {
+      problems.push(
+        'this is a Wayland session; the X11 backend cannot drive the pointer. Log in to an X11 session.'
+      )
     }
 
     return {
-      kind: problems.length > 0 && !this.hasXdotool ? 'unavailable' : 'x11',
-      capture: this.captureTool ? `${this.captureTool} (X11 root window)` : 'unavailable',
+      kind: problems.length === 0 ? 'x11' : 'unavailable',
+      capture: this.captureTool !== null ? `${this.captureTool} (X11 root window)` : 'unavailable',
       input: this.hasXdotool ? 'xdotool (XTest)' : 'unavailable',
+      checks,
       problems
     }
+  }
+
+  private async pickCapture(): Promise<'import' | 'scrot' | null> {
+    if (await which('import')) return 'import'
+    if (await which('scrot')) return 'scrot'
+    return null
   }
 
   async reset(): Promise<void> {
@@ -66,23 +120,27 @@ export class LinuxX11Executor implements Executor {
   }
 
   async screenshot(): Promise<Screenshot> {
+    if (this.captureTool === null) this.captureTool = await this.pickCapture()
+    if (this.captureTool === null) {
+      throw new Error('no capture tool available — install ImageMagick (import) or scrot')
+    }
+
     const path = join(tmpdir(), `harness-lab-${process.pid}-${counter++}.png`)
 
     if (this.captureTool === 'import') {
       await run('import', ['-window', 'root', path])
-    } else if (this.captureTool === 'scrot') {
-      await run('scrot', ['-o', path])
     } else {
-      throw new Error('no capture tool available')
+      await run('scrot', ['-o', path])
     }
 
     const buffer = await readFile(path)
     await unlink(path).catch(() => undefined)
+    const size = pngSize(buffer)
 
     return {
       dataUrl: `data:image/png;base64,${buffer.toString('base64')}`,
-      width: 0,
-      height: 0,
+      width: size.width,
+      height: size.height,
       frameId: counter,
       at: Date.now()
     }

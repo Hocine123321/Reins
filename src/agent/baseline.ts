@@ -1,9 +1,10 @@
 import { LineStream, formatCommand } from '../shared/dsl'
 import { renderNaivePrompt } from '../shared/bands'
-import type { ActResult, Command, Executor, RunResult, StepRecord, TokenUsage } from '../shared/types'
+import type { ActResult, Command, Executor, RunResult, Screenshot, StepRecord, TokenUsage } from '../shared/types'
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
 import type { Models } from './runtime'
+import { scoreTask } from './score'
 
 export interface BaselineOptions {
   task: Task
@@ -12,6 +13,8 @@ export interface BaselineOptions {
   models: Models
   maxSteps?: number
   onStep?: (record: StepRecord) => void
+  /** Called for every screenshot taken, so the Lab can show the live frame. */
+  onShot?: (shot: Screenshot) => void
 }
 
 /**
@@ -37,6 +40,7 @@ export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
 
   for (let index = 0; index < maxSteps && !finished; index += 1) {
     const shot = await executor.screenshot()
+    opts.onShot?.(shot)
     const elements = await executor.elements()
     const prompt = renderNaivePrompt({ goal: task.goal, history, elements })
 
@@ -97,8 +101,8 @@ export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
     if (!finished) await executor.tick?.(index)
   }
 
-  const snapshot = (await executor.snapshot()) as Parameters<Task['check']>[0]
-  const check = task.check(snapshot)
+  const snapshot = await executor.snapshot()
+  const check = scoreTask(task, snapshot)
   const stats = await executor.stats()
 
   return {

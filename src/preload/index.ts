@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { ActResult, Command, ExecutorCapability, Screenshot } from '../shared/types'
 
 /**
  * The only surface the renderer can reach. Everything else — the providers, the
@@ -9,8 +10,14 @@ const api = {
   renderFixture: (): Promise<{ dataUrl: string; frameId: number }> => ipcRenderer.invoke('fixture:render'),
   listTasks: (): Promise<{ id: string; title: string; category: string; goal: string }[]> =>
     ipcRenderer.invoke('tasks:list'),
-  x11Capability: (): Promise<{ kind: string; capture: string; input: string; problems: string[] }> =>
-    ipcRenderer.invoke('x11:capability'),
+  x11Capability: (): Promise<ExecutorCapability> => ipcRenderer.invoke('x11:capability'),
+  x11Reset: (taskId: string): Promise<boolean> => ipcRenderer.invoke('x11:reset', taskId),
+  x11Screenshot: (): Promise<Screenshot> => ipcRenderer.invoke('x11:screenshot'),
+  x11Act: (cmd: Command): Promise<ActResult> => ipcRenderer.invoke('x11:act', cmd),
+  x11Snapshot: (): Promise<unknown> => ipcRenderer.invoke('x11:snapshot'),
+  x11Describe: (): Promise<string> => ipcRenderer.invoke('x11:describe'),
+  x11Stats: (): Promise<{ noChangeClicks: number; interrupts: number }> =>
+    ipcRenderer.invoke('x11:stats'),
   setKey: (value: string): Promise<boolean> => ipcRenderer.invoke('key:set', value),
   hasKey: (): Promise<boolean> => ipcRenderer.invoke('key:present'),
   version: (): Promise<string> => ipcRenderer.invoke('app:version')

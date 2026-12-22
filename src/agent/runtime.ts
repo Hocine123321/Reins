@@ -7,12 +7,14 @@ import type {
   Executor,
   RunMode,
   RunResult,
+  Screenshot,
   StepRecord,
   TokenUsage
 } from '../shared/types'
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
 import { verify } from './verifier'
+import { scoreTask } from './score'
 
 export interface Models {
   worker: string
@@ -29,6 +31,8 @@ export interface RunOptions {
   maxSteps?: number
   onStep?: (record: StepRecord) => void
   onLedger?: (ledger: Ledger) => void
+  /** Called for every screenshot taken, so the Lab can show the live frame. */
+  onShot?: (shot: Screenshot) => void
 }
 
 const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, cached: 0 })
@@ -83,6 +87,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
 
   for (let index = 0; index < maxSteps && !finished; index += 1) {
     const shot = await executor.screenshot()
+    opts.onShot?.(shot)
     const elements = await executor.elements()
     const now = Date.now()
 
@@ -249,9 +254,11 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
         commands: repairCommands.map(formatForRecord),
         results: repairResults.map((r) => (r.ok ? r.note : `failed: ${r.note}`))
       })
+      const afterRepair = await executor.screenshot()
+      opts.onShot?.(afterRepair)
       steps.push({
         index: steps.length,
-        frameId: (await executor.screenshot()).frameId,
+        frameId: afterRepair.frameId,
         commands: repairCommands.map(formatForRecord),
         results: repairResults,
         latencyMs: 0,
@@ -265,8 +272,8 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   }
 
   // ---- the score comes from the task's own predicate, never from the agent ----
-  const snapshot = (await executor.snapshot()) as Parameters<Task['check']>[0]
-  const check = task.check(snapshot)
+  const snapshot = await executor.snapshot()
+  const check = scoreTask(task, snapshot)
   const stats = await executor.stats()
 
   return {

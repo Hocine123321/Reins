@@ -1,12 +1,13 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TASKS, type Task } from '../tasks/tasks'
 import { MockProvider } from '../providers/mock'
 import { OpenRouterProvider } from '../providers/openrouter'
 import { FixtureExecutor } from '../main/executors/fixture'
+import { X11ProxyExecutor } from './executors/x11'
 import { runSuite, type SuiteResult } from '../eval/runner'
 import { renderReportMarkdown } from '../eval/report'
 import { renderToDataUrl } from './fixture/renderBrowser'
-import type { RunMode, RunResult, StepRecord } from '../shared/types'
+import type { ExecutorCapability, RunMode, RunResult, StepRecord } from '../shared/types'
 import type { Ledger } from '../shared/ledger'
 import { Lab } from './views/Lab'
 import { RunView } from './views/Run'
@@ -26,6 +27,8 @@ export function App(): React.ReactElement {
   const [tab, setTab] = useState<Tab>('lab')
   const [apiKey, setApiKey] = useState('')
   const [engine, setEngine] = useState<'mock' | 'openrouter'>('mock')
+  const [desktop, setDesktop] = useState<'fixture' | 'x11'>('fixture')
+  const [capability, setCapability] = useState<ExecutorCapability | null>(null)
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState({ done: 0, total: 0, label: '' })
   const [result, setResult] = useState<SuiteResult | null>(null)
@@ -36,10 +39,12 @@ export function App(): React.ReactElement {
   const [error, setError] = useState<string | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
-  const executor = useMemo(
+  const fixture = useMemo(
     () => new FixtureExecutor((d) => renderToDataUrl(d, canvasRef.current ?? undefined)),
     []
   )
+  const x11 = useMemo(() => new X11ProxyExecutor(), [])
+  const executor: FixtureExecutor | X11ProxyExecutor = desktop === 'x11' ? x11 : fixture
 
   const provider = useMemo(() => {
     if (engine === 'mock') {
@@ -54,21 +59,70 @@ export function App(): React.ReactElement {
 
   const tasks = TASKS
 
+  const refreshCapability = useCallback(async (): Promise<ExecutorCapability | null> => {
+    try {
+      const report = await x11.capability()
+      setCapability(report)
+      return report
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      return null
+    }
+  }, [x11])
+
+  useEffect(() => {
+    // A frame from the other desktop would be a lie in the Lab preview.
+    setScreen('')
+    if (desktop === 'x11') void refreshCapability()
+    else setCapability(null)
+  }, [desktop, refreshCapability])
+
   const preview = useCallback(
-    (taskId: string) => {
+    async (taskId: string) => {
       const task = tasks.find((t) => t.id === taskId)
       if (!task) return
-      executor.desktop.reset()
-      task.setup?.(executor.desktop)
-      if (task.motion) executor.desktop.motion = task.motion.map((m) => ({ ...m }))
-      setScreen(renderToDataUrl(executor.desktop, canvasRef.current ?? undefined))
+      setError(null)
+
+      if (desktop === 'x11') {
+        // The real desktop: reset points the executor at this task's script,
+        // and the frame is this machine's screen, not a rendering of it.
+        try {
+          await x11.reset(taskId)
+          const shot = await x11.screenshot()
+          setScreen(shot.dataUrl)
+        } catch (err) {
+          setError(err instanceof Error ? err.message : String(err))
+        }
+        return
+      }
+
+      fixture.desktop.reset()
+      task.setup?.(fixture.desktop)
+      if (task.motion) fixture.desktop.motion = task.motion.map((m) => ({ ...m }))
+      setScreen(renderToDataUrl(fixture.desktop, canvasRef.current ?? undefined))
     },
-    [executor, tasks]
+    [desktop, fixture, tasks, x11]
   )
 
   const run = useCallback(
     async (subset: Task[]) => {
       setError(null)
+
+      // A real desktop can change between the capability report and the click
+      // on Run, so it is re-checked here and the run is refused with the
+      // reason rather than failing halfway with a raw error.
+      if (desktop === 'x11') {
+        const report = await refreshCapability()
+        if (!report || report.problems.length > 0) {
+          setError(
+            report
+              ? `Cannot start on the X11 desktop: ${report.problems.join(' ')}`
+              : 'Cannot start on the X11 desktop: the capability check failed.'
+          )
+          return
+        }
+      }
+
       setRunning(true)
       setResult(null)
       setLiveSteps([])
@@ -87,6 +141,10 @@ export function App(): React.ReactElement {
           models: MODELS,
           modes,
           maxSteps: 30,
+          // Every frame the executor captures lands in the Lab preview: on the
+          // real desktop that is the live screen, on the fixture it is the
+          // cached deterministic render.
+          onShot: (shot) => setScreen(shot.dataUrl),
           onResult: (r) => {
             index += 1
             setProgress({ done: index, total: subset.length * modes.length, label: `${r.taskId} · ${r.mode}` })
@@ -97,7 +155,9 @@ export function App(): React.ReactElement {
           onLedger: (l) => setLiveLedger(l)
         })
         setResult(suite)
-        setScreen(renderToDataUrl(executor.desktop, canvasRef.current ?? undefined))
+        if (desktop === 'fixture') {
+          setScreen(renderToDataUrl(fixture.desktop, canvasRef.current ?? undefined))
+        }
         setTab('results')
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
@@ -105,7 +165,7 @@ export function App(): React.ReactElement {
         setRunning(false)
       }
     },
-    [executor, provider]
+    [desktop, executor, fixture, provider, refreshCapability]
   )
 
   const startAll = useCallback(() => void run(tasks), [run, tasks])
@@ -141,6 +201,8 @@ export function App(): React.ReactElement {
           {running ? `running · ${progress.done}/${progress.total}` : 'idle'}
           <br />
           {engine === 'mock' ? 'mock brain (no key)' : 'OpenRouter'}
+          <br />
+          {desktop === 'x11' ? 'X11 desktop' : 'fixture desktop'}
         </div>
       </nav>
 
@@ -168,6 +230,10 @@ export function App(): React.ReactElement {
             setApiKey={setApiKey}
             engine={engine}
             setEngine={setEngine}
+            desktop={desktop}
+            setDesktop={setDesktop}
+            capability={capability}
+            onRecheck={() => void refreshCapability()}
             running={running}
             progress={progress}
             onStart={startAll}

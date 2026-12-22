@@ -4,6 +4,7 @@ import { renderToDataUrl } from '../renderer/fixture/renderNode'
 import { FixtureExecutor } from './executors/fixture'
 import { LinuxX11Executor } from './executors/linux-x11'
 import { TASKS } from '../tasks/tasks'
+import type { Command } from '../shared/types'
 
 const isSmokeTest = process.argv.includes('--smoke')
 
@@ -56,6 +57,23 @@ ipcMain.handle('fixture:render', async () => {
 ipcMain.handle('tasks:list', () => TASKS.map((t) => ({ id: t.id, title: t.title, category: t.category, goal: t.goal })))
 
 ipcMain.handle('x11:capability', async () => x11.capability())
+
+// The renderer has no Node, so every call to the real desktop crosses this
+// bridge. The executor contract is the same one the fixture satisfies.
+ipcMain.handle('x11:reset', async (_event, taskId: string) => {
+  await x11.reset(taskId)
+  return true
+})
+
+ipcMain.handle('x11:screenshot', async () => x11.screenshot())
+
+ipcMain.handle('x11:act', async (_event, cmd: Command) => x11.act(cmd))
+
+ipcMain.handle('x11:snapshot', async () => x11.snapshot())
+
+ipcMain.handle('x11:describe', async () => x11.describe())
+
+ipcMain.handle('x11:stats', async () => x11.stats())
 
 ipcMain.handle('key:set', async (_event, value: string) => {
   // Held in memory only: this is a local measurement tool, not a product, and a

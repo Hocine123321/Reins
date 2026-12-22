@@ -44,6 +44,13 @@ export function Results({ result, report, lastRun }: Props): React.ReactElement 
         <span className="mono">{result.digest}</span>
       </p>
 
+      {result.executor === 'x11' && (
+        <div className="note">
+          This run drove a real X11 desktop. The task predicates read the fixture&apos;s state, so the pass/fail column
+          reads “not scored” — what this run measured is the step telemetry, not the completion rate.
+        </div>
+      )}
+
       <h2>Score</h2>
       <div className="card">
         <div className="grid-2">

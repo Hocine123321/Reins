@@ -32,6 +32,10 @@ export class FixtureExecutor implements Executor {
       kind: 'fixture',
       capture: 'in-process canvas (deterministic, no display needed)',
       input: 'direct state dispatch',
+      checks: [
+        { label: 'Capture tool', ok: true, detail: 'in-process canvas — deterministic, no display needed' },
+        { label: 'Input tool', ok: true, detail: 'direct state dispatch on the fixture desktop' }
+      ],
       problems: []
     }
   }

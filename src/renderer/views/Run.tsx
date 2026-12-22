@@ -1,10 +1,15 @@
 import React from 'react'
+import type { ExecutorCapability } from '../../shared/types'
 
 interface Props {
   apiKey: string
   setApiKey: (value: string) => void
   engine: 'mock' | 'openrouter'
   setEngine: (value: 'mock' | 'openrouter') => void
+  desktop: 'fixture' | 'x11'
+  setDesktop: (value: 'fixture' | 'x11') => void
+  capability: ExecutorCapability | null
+  onRecheck: () => void
   running: boolean
   progress: { done: number; total: number; label: string }
   onStart: () => void
@@ -13,24 +18,30 @@ interface Props {
 }
 
 /**
- * Run: choose the brain and start the suite.
+ * Run: choose what drives the desktop and what thinks, then start the suite.
  *
  * The mock engine is the default so the app is useful with no key. The real
  * engine needs an OpenRouter key, which is held in memory and sent only to
- * openrouter.ai.
+ * openrouter.ai. The X11 desktop needs its prerequisites checked before it can
+ * start, and says which one is missing when it cannot.
  */
 export function RunView({
   apiKey,
   setApiKey,
   engine,
   setEngine,
+  desktop,
+  setDesktop,
+  capability,
+  onRecheck,
   running,
   progress,
   onStart,
   taskCount,
   models
 }: Props): React.ReactElement {
-  const canStart = !running && (engine === 'mock' || apiKey.trim() !== '')
+  const desktopReady = desktop === 'fixture' || (capability !== null && capability.problems.length === 0)
+  const canStart = !running && (engine === 'mock' || apiKey.trim() !== '') && desktopReady
 
   return (
     <>
@@ -39,6 +50,80 @@ export function RunView({
         Every task runs twice: once through the naive baseline (screenshot, ask, one action) and once through the
         harness (prompt bands, ledger, streaming executor, verifier). The score is the difference between them.
       </p>
+
+      <h2>Desktop</h2>
+      <div className="card">
+        <div className="row" style={{ marginBottom: 12 }}>
+          <button
+            className={desktop === 'fixture' ? 'primary' : 'ghost'}
+            disabled={running}
+            onClick={() => setDesktop('fixture')}
+          >
+            Fixture desktop
+          </button>
+          <button
+            className={desktop === 'x11' ? 'primary' : 'ghost'}
+            disabled={running}
+            onClick={() => setDesktop('x11')}
+          >
+            Linux X11 desktop
+          </button>
+          {desktop === 'x11' && (
+            <button className="ghost" disabled={running} onClick={onRecheck}>
+              Check again
+            </button>
+          )}
+        </div>
+
+        {desktop === 'fixture' ? (
+          <p className="muted" style={{ margin: 0 }}>
+            The in-app desktop: a stateful spreadsheet, mail inbox, file manager, expense form and settings
+            panel, drawn in-process. Deterministic, and the only desktop the task predicates can score.
+          </p>
+        ) : capability === null ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Checking the X11 backend…
+          </p>
+        ) : (
+          <>
+            <table>
+              <thead>
+                <tr>
+                  <th>Check</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {capability.checks.map((check) => (
+                  <tr key={check.label}>
+                    <td>{check.label}</td>
+                    <td>
+                      <span className={`pill ${check.ok ? 'ok' : 'bad'}`}>{check.ok ? 'ok' : 'missing'}</span>{' '}
+                      <span className="muted">{check.detail}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {capability.problems.length > 0 ? (
+              <div className="note">
+                The run will not start on this desktop:
+                <ul className="tight">
+                  {capability.problems.map((problem) => (
+                    <li key={problem}>{problem}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="muted" style={{ marginBottom: 0 }}>
+                Every step captures this machine&apos;s screen, and clicks and keys go to whatever window is on
+                top. The task predicates read the fixture&apos;s state, so a run here records telemetry and
+                evidence, and the outcome reads “not scored”.
+              </p>
+            )}
+          </>
+        )}
+      </div>
 
       <h2>Brain</h2>
       <div className="card">
@@ -122,6 +207,16 @@ export function RunView({
         {engine === 'openrouter' && apiKey.trim() === '' && (
           <p className="muted" style={{ marginBottom: 0 }}>
             Add a key to start, or switch to the mock brain.
+          </p>
+        )}
+        {desktop === 'x11' && capability !== null && capability.problems.length > 0 && (
+          <p className="muted" style={{ marginBottom: 0 }}>
+            Refused until the X11 prerequisites are met: {capability.problems[0]}
+          </p>
+        )}
+        {desktop === 'x11' && capability === null && (
+          <p className="muted" style={{ marginBottom: 0 }}>
+            Waiting for the X11 capability check.
           </p>
         )}
       </div>

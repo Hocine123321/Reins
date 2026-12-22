@@ -94,6 +94,8 @@ The same painter draws it in the Electron window and, through `@napi-rs/canvas`,
 
 The runtime cannot tell them apart — that is what keeps the harness portable to a real machine.
 
+In the app, **Run → Desktop** picks which one drives the suite. The X11 option shows its capability report before it will start — capture tool, `xdotool`, `DISPLAY`, session — and refuses with a plain-language reason when a prerequisite is missing. While a run is going, the Lab preview shows the frame the executor just captured: the real screen on X11, the cached deterministic render on the fixture. On a real desktop the task predicates cannot read the fixture's state, so the run records the same step telemetry and evidence, and the task's outcome reads **not scored** rather than being mis-scored.
+
 ## The twenty tasks
 
 Drawn from the ways long-horizon computer-use agents actually fail, not from the easy cases:

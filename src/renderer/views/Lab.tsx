@@ -37,7 +37,7 @@ export function Lab({ tasks, screen, canvasRef, onPreview, onRunOne, running }: 
         <canvas ref={canvasRef} style={{ display: 'none' }} />
         {screen ? (
           <div className="screen">
-            <img src={screen} alt="The fixture desktop at the task's starting state" />
+            <img src={screen} alt="The desktop under test as the executor sees it" />
           </div>
         ) : (
           <p className="muted">Pick a task below to render its starting screen.</p>

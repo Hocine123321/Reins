@@ -98,10 +98,21 @@ export interface Executor {
   tick?(step: number): Promise<void>
 }
 
+export interface CapabilityCheck {
+  /** What is being checked: "Capture tool", "xdotool", "DISPLAY". */
+  label: string
+  ok: boolean
+  /** What was found, or what to install. Never a bare verdict. */
+  detail: string
+}
+
 export interface ExecutorCapability {
   kind: 'fixture' | 'x11' | 'unavailable'
   capture: string
   input: string
+  /** Every prerequisite, so the UI can show what was found and what was not. */
+  checks: CapabilityCheck[]
+  /** One plain-language sentence per missing prerequisite. Empty means a run can start. */
   problems: string[]
 }
 
