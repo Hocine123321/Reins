@@ -117,10 +117,14 @@ jobs:
         run: xvfb-run -a --server-args="-screen 0 1440x960x24" pnpm smoke
 
   package:
-    name: Package Linux
-    needs: [test]
+    name: Package and publish Linux builds
+    # Waits for the launch check too: there is no point attaching an installer
+    # that cannot start.
+    needs: [test, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -147,41 +151,17 @@ jobs:
       - name: List what came out
         run: ls -la release/
 
-      - name: Upload the installers
-        uses: actions/upload-artifact@v4
-        with:
-          name: harness-lab-linux
-          path: |
-            release/*.AppImage
-            release/*.deb
-            release/latest-linux.yml
-          if-no-files-found: error
-
-  publish:
-    name: Publish the latest build
-    # Artifacts need a GitHub login to download. A release asset does not, so
-    # every push to main refreshes a rolling `latest` release with a stable,
-    # public download URL.
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    needs: [package, smoke]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: harness-lab-linux
-          path: dist
-
-      - name: List what will be published
-        run: ls -la dist
-
-      - uses: softprops/action-gh-release@v2
+      # The two installers go straight onto the release. No artifact step: it
+      # always wraps what it uploads in a zip, and it needs a GitHub login to
+      # fetch. Release assets are served one file at a time, to anyone.
+      - name: Publish the AppImage and the .deb
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Harness Lab — latest build
           make_latest: 'true'
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true
           body: |
             Built from `${{ github.sha }}` on `${{ github.ref_name }}`.
 
@@ -201,6 +181,5 @@ jobs:
             against a real model — the lift figure needs an OpenRouter key and
             a machine you are sitting in front of.
           files: |
-            dist/*.AppImage
-            dist/*.deb
-            dist/latest-linux.yml
+            release/*.AppImage
+            release/*.deb

@@ -40,7 +40,7 @@ wget https://github.com/Hocine123321/harness-lab/releases/latest/download/Harnes
 sudo apt install ./HarnessLab-0.1.0-amd64.deb
 ```
 
-The same files are attached to each CI run as the `harness-lab-linux` artifact — but artifacts expire and need a login, so prefer the release.
+The two installers are attached to the release as plain files — not zipped, and no login needed. The CI run does not keep its own copy.
 
 The `Electron launches` job already proves the window reaches `did-finish-load` under `xvfb`, so a green run there means the app starts.
 
