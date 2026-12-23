@@ -1,5 +1,7 @@
 import React from 'react'
 import type { ExecutorCapability, PlannerChoice, SubscriptionInfo } from '../../shared/types'
+import type { Models } from '../../agent/runtime'
+import { sameVendor, vendorOf } from '../../shared/routing'
 
 interface Props {
   apiKey: string
@@ -17,7 +19,10 @@ interface Props {
   progress: { done: number; total: number; label: string }
   onStart: () => void
   taskCount: number
-  models: { worker: string; verifier: string; decider: string }
+  models: Models
+  setModels: (value: Models) => void
+  /** The model ids the key can reach; empty when there is no key or no list. */
+  availableModels: string[]
 }
 
 /**
@@ -44,7 +49,9 @@ export function RunView({
   progress,
   onStart,
   taskCount,
-  models
+  models,
+  setModels,
+  availableModels
 }: Props): React.ReactElement {
   const desktopReady = desktop === 'fixture' || (capability !== null && capability.problems.length === 0)
   const canStart = !running && (engine === 'mock' || apiKey.trim() !== '') && desktopReady
@@ -246,23 +253,69 @@ export function RunView({
           <tbody>
             <tr>
               <td>Worker</td>
-              <td className="mono">{models.worker}</td>
+              <td>
+                <input
+                  type="text"
+                  list="harness-lab-models"
+                  aria-label="Worker model"
+                  value={models.worker}
+                  spellCheck={false}
+                  onChange={(e) => setModels({ ...models, worker: e.target.value })}
+                />
+              </td>
               <td className="muted">Emits the DSL lines. Small output, cheap, streamed.</td>
             </tr>
             <tr>
               <td>Verifier</td>
-              <td className="mono">{models.verifier}</td>
+              <td>
+                <input
+                  type="text"
+                  list="harness-lab-models"
+                  aria-label="Verifier model"
+                  value={models.verifier}
+                  spellCheck={false}
+                  onChange={(e) => setModels({ ...models, verifier: e.target.value })}
+                />
+              </td>
               <td className="muted">
                 A different vendor on purpose: a confident error survives checking by the model that made it.
               </td>
             </tr>
             <tr>
               <td>Decider</td>
-              <td className="mono">{models.decider}</td>
+              <td>
+                <input
+                  type="text"
+                  list="harness-lab-models"
+                  aria-label="Decider model"
+                  value={models.decider}
+                  spellCheck={false}
+                  onChange={(e) => setModels({ ...models, decider: e.target.value })}
+                />
+              </td>
               <td className="muted">Bounded questions — “is this done?”, “is this risky?”. Never a generation.</td>
             </tr>
           </tbody>
         </table>
+
+        <datalist id="harness-lab-models">
+          {availableModels.map((model) => (
+            <option key={model} value={model} />
+          ))}
+        </datalist>
+
+        {sameVendor(models.worker, models.verifier) && (
+          <div className="note">
+            The verifier is the same vendor as the worker ({vendorOf(models.worker)}) — a confident error survives
+            checking by the model that made it. Pick the verifier from another vendor.
+          </div>
+        )}
+
+        <p className="muted" style={{ marginBottom: 0 }}>
+          {availableModels.length > 0
+            ? `${availableModels.length} models are reachable with the key — pick one, or type an id.`
+            : 'No model list yet: add an OpenRouter key on the Brain card to pick from its models, or type an id.'}
+        </p>
       </div>
 
       <h2>Start</h2>

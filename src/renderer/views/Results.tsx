@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import type { SuiteResult } from '../../eval/runner'
 import { renderLedger } from '../../shared/ledger'
+import { sameVendor, vendorOf } from '../../shared/routing'
 import type { RunMode, RunResult, UndoEntry } from '../../shared/types'
 
 interface Props {
@@ -64,6 +65,37 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
           reads “not scored” — what this run measured is the step telemetry, not the completion rate.
         </div>
       )}
+
+      <h2>Routing</h2>
+      <div className="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Tier</th>
+              <th>Model that answered</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Worker</td>
+              <td className="mono">{result.models.worker}</td>
+            </tr>
+            <tr>
+              <td>Verifier</td>
+              <td className="mono">{result.models.verifier}</td>
+            </tr>
+            <tr>
+              <td>Decider</td>
+              <td className="mono">{result.models.decider}</td>
+            </tr>
+          </tbody>
+        </table>
+        {sameVendor(result.models.worker, result.models.verifier) && (
+          <div className="note">
+            The verifier was the same vendor as the worker ({vendorOf(result.models.worker)}) on this run.
+          </div>
+        )}
+      </div>
 
       <h2>Score</h2>
       <div className="card">

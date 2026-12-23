@@ -103,6 +103,8 @@ A real desktop has no element tree, so the screenshot travels with the prompt �
 
 **Run → Planner** picks who answers the one planning call: the worker model on the OpenRouter key, or a subscription CLI already signed in on this machine — Claude Code (`claude -p`), Codex CLI (`codex exec`) or OpenCode (`opencode run`). The Run tab shows which CLIs were found on the `PATH`. A subscription answers the planning call **only**: the per-step worker, the verifier and the decider still use the key. With the mock brain the planner is not called. If the planning call fails — from either source — the run falls back to the task's own declared items, as it always did.
 
+**Run → Routing** makes each tier editable — pick a model from the ones the key can reach, or type an id — and says plainly when the verifier is the same vendor as the worker. The chosen routing is kept on the run, so the Results tab and the report name the models that actually answered.
+
 ## The twenty tasks
 
 Drawn from the ways long-horizon computer-use agents actually fail, not from the easy cases:

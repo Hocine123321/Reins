@@ -9,6 +9,8 @@ import { SubscriptionPlanner } from './planners/subscription'
 import { runSuite, type SuiteResult } from '../eval/runner'
 import { renderReportMarkdown } from '../eval/report'
 import { renderToDataUrl } from './fixture/renderBrowser'
+import type { Models } from '../agent/runtime'
+import type { Provider } from '../providers'
 import type {
   ExecutorCapability,
   Planner,
@@ -42,6 +44,8 @@ export function App(): React.ReactElement {
   const [capability, setCapability] = useState<ExecutorCapability | null>(null)
   const [planBrain, setPlanBrain] = useState<PlannerChoice>('worker')
   const [subscriptions, setSubscriptions] = useState<SubscriptionInfo[]>([])
+  const [models, setModels] = useState<Models>(MODELS)
+  const [availableModels, setAvailableModels] = useState<string[]>([])
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState({ done: 0, total: 0, label: '' })
   const [result, setResult] = useState<SuiteResult | null>(null)
@@ -63,7 +67,7 @@ export function App(): React.ReactElement {
   const executor: FixtureExecutor | X11ProxyExecutor | WaylandProxyExecutor =
     desktop === 'x11' ? x11 : desktop === 'wayland' ? wayland : fixture
 
-  const provider = useMemo(() => {
+  const provider = useMemo<Provider>(() => {
     if (engine === 'mock') {
       // Reads the script of whichever task the executor is currently on.
       // One line per turn, so the two loops consume the script identically —
@@ -73,6 +77,33 @@ export function App(): React.ReactElement {
     }
     return new OpenRouterProvider(() => apiKey)
   }, [engine, apiKey, executor])
+
+  useEffect(() => {
+    // The model list comes from the key's own provider. Debounced so typing
+    // the key does not send a request per character.
+    if (engine !== 'openrouter' || apiKey.trim() === '') {
+      setAvailableModels([])
+      return
+    }
+
+    let alive = true
+    const timer = setTimeout(() => {
+      const pending = provider.listModels?.()
+      if (!pending) return
+      void pending
+        .then((list) => {
+          if (alive) setAvailableModels(list)
+        })
+        .catch(() => {
+          if (alive) setAvailableModels([])
+        })
+    }, 400)
+
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [engine, apiKey, provider])
 
   const tasks = TASKS
 
@@ -181,7 +212,7 @@ export function App(): React.ReactElement {
           tasks: subset,
           executor,
           provider,
-          models: MODELS,
+          models: models,
           modes,
           maxSteps: 30,
           planner,
@@ -211,7 +242,7 @@ export function App(): React.ReactElement {
         setRunning(false)
       }
     },
-    [desktop, executor, fixture, planner, provider, refreshCapability]
+    [desktop, executor, fixture, models, planner, provider, refreshCapability]
   )
 
   const startAll = useCallback(() => void run(tasks), [run, tasks])
@@ -296,7 +327,9 @@ export function App(): React.ReactElement {
             progress={progress}
             onStart={startAll}
             taskCount={tasks.length}
-            models={MODELS}
+            models={models}
+            setModels={setModels}
+            availableModels={availableModels}
           />
         )}
 

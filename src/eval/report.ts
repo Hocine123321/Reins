@@ -17,6 +17,9 @@ export function renderReportMarkdown(result: SuiteResult): string {
   lines.push('')
   lines.push(`- executor: \`${result.executor}\``)
   lines.push(`- provider: \`${result.provider}\``)
+  lines.push(
+    `- routing: worker \`${result.models.worker}\` · verifier \`${result.models.verifier}\` · decider \`${result.models.decider}\``
+  )
   lines.push(`- run at: ${new Date(result.startedAt).toISOString()}`)
   lines.push(`- duration: ${(result.durationMs / 1000).toFixed(1)}s`)
   lines.push(`- digest: \`${result.digest}\``)
@@ -82,6 +85,7 @@ export function toJson(result: SuiteResult): string {
       digest: result.digest,
       executor: result.executor,
       provider: result.provider,
+      models: result.models,
       startedAt: result.startedAt,
       durationMs: result.durationMs,
       summary: result.summary,

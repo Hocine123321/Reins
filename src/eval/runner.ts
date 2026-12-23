@@ -41,6 +41,8 @@ export interface SuiteResult {
   durationMs: number
   executor: string
   provider: string
+  /** The model that answered each tier for this run — what actually ran. */
+  models: Models
   runs: RunResult[]
   summary: Record<RunMode, ModeSummary | null>
   /** harness rate ÷ baseline rate. Null when the baseline is missing. */
@@ -129,6 +131,7 @@ export async function runSuite(opts: SuiteOptions): Promise<SuiteResult> {
     durationMs: Date.now() - startedAt,
     executor: opts.executor.id,
     provider: opts.provider.id,
+    models: opts.models,
     runs,
     summary,
     lift,
