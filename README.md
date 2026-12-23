@@ -79,6 +79,8 @@ pnpm dev                                     # level 2, in mock mode
 
 Scores come from each task's own `check()` predicate over real desktop state. **Never** from what the agent says it did — there is a test that asserts a lying `done` cannot turn a failure into a pass.
 
+**Every step can be replayed.** In Results, a run's steps open on click: the frame the step acted on, the commands it ran, the results, and the ledger as it stood when that step ended. A repair round after a failed verification is marked `retried`. A run that cannot be replayed cannot be audited.
+
 ## The fixture desktop
 
 The harness drives a **simulated desktop**: five apps with real internal state (a spreadsheet, a mail inbox, a file manager, an expense form, a settings panel), rendered to a PNG. It is a test fixture, not a product. Its job is to make harness quality measurable, deterministically, with no display.

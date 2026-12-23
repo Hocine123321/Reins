@@ -1,6 +1,7 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type { SuiteResult } from '../../eval/runner'
-import type { RunResult, UndoEntry } from '../../shared/types'
+import { renderLedger } from '../../shared/ledger'
+import type { RunMode, RunResult, UndoEntry } from '../../shared/types'
 
 interface Props {
   result: SuiteResult | null
@@ -26,6 +27,9 @@ function download(name: string, text: string): void {
  * trust it.
  */
 export function Results({ result, report, lastRun, undo, onUndo }: Props): React.ReactElement {
+  const [openRun, setOpenRun] = useState<string | null>(null)
+  const [replay, setReplay] = useState<{ taskId: string; mode: RunMode; index: number } | null>(null)
+
   if (!result) {
     return (
       <>
@@ -38,6 +42,13 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
   const naive = result.summary.naive
   const harness = result.summary.harness
   const lift = result.lift
+
+  const replayRun =
+    replay === null
+      ? undefined
+      : result.runs.find((r) => r.taskId === replay.taskId && r.mode === replay.mode)
+  const replayStep =
+    replay === null ? undefined : replayRun?.steps.find((s) => s.index === replay.index)
 
   return (
     <>
@@ -141,20 +152,141 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
             </tr>
           </thead>
           <tbody>
-            {result.runs.map((r) => (
-              <tr key={`${r.taskId}-${r.mode}`}>
-                <td className="num">{r.taskId}</td>
-                <td>{r.mode}</td>
-                <td>
-                  <span className={`pill ${r.passed ? 'ok' : 'bad'}`}>{r.passed ? 'pass' : 'fail'}</span>
-                </td>
-                <td className="num">{r.steps.length}</td>
-                <td className="muted">{r.evidence}</td>
-              </tr>
-            ))}
+            {result.runs.map((r) => {
+              const key = `${r.taskId}-${r.mode}`
+              const open = openRun === key
+              return (
+                <React.Fragment key={key}>
+                  <tr>
+                    <td className="num">{r.taskId}</td>
+                    <td>{r.mode}</td>
+                    <td>
+                      <span className={`pill ${r.passed ? 'ok' : 'bad'}`}>{r.passed ? 'pass' : 'fail'}</span>
+                    </td>
+                    <td className="num">
+                      <button className="ghost" onClick={() => setOpenRun(open ? null : key)}>
+                        {r.steps.length} step{r.steps.length === 1 ? '' : 's'}
+                      </button>
+                    </td>
+                    <td className="muted">{r.evidence}</td>
+                  </tr>
+                  {open && (
+                    <tr>
+                      <td colSpan={5}>
+                        {r.steps.length === 0 ? (
+                          <span className="muted">No steps were recorded for this run.</span>
+                        ) : (
+                          <>
+                            <div className="row">
+                              {r.steps.map((step) => {
+                                const active =
+                                  replay !== null &&
+                                  replay.taskId === r.taskId &&
+                                  replay.mode === r.mode &&
+                                  replay.index === step.index
+                                return (
+                                  <button
+                                    key={step.index}
+                                    className={active ? 'primary' : 'ghost'}
+                                    onClick={() =>
+                                      setReplay({ taskId: r.taskId, mode: r.mode, index: step.index })
+                                    }
+                                  >
+                                    step {step.index}
+                                    {step.retried ? ' · retried' : ''}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                            <div className="note">
+                              Click a step to open the frame it saw, the commands it ran, the results and the
+                              ledger as it stood at that step.
+                            </div>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              )
+            })}
           </tbody>
         </table>
       </div>
+
+      {replay && replayRun && replayStep && (
+        <>
+          <h2>Replay</h2>
+          <div className="card">
+            <div className="row">
+              <span className="pill">{replayRun.taskId}</span>
+              <span className="pill">{replayRun.mode}</span>
+              <span className="pill">step {replayStep.index}</span>
+              {replayStep.retried && <span className="pill warn">retried</span>}
+              <span className="muted">frame {replayStep.frameId}</span>
+            </div>
+          </div>
+
+          <h2>Frame</h2>
+          <div className="card">
+            {replayStep.frame ? (
+              <div className="screen">
+                <img src={replayStep.frame} alt={`The frame step ${replayStep.index} acted on`} />
+              </div>
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>
+                No frame was recorded for this step.
+              </p>
+            )}
+          </div>
+
+          <h2>Commands</h2>
+          <div className="card">
+            {replayStep.commands.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>
+                No command was emitted at this step.
+              </p>
+            ) : (
+              <ul className="tight">
+                {replayStep.commands.map((cmd, i) => (
+                  <li key={i} className="mono">
+                    {cmd}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <h2>Results</h2>
+          <div className="card">
+            {replayStep.results.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>
+                No command ran at this step.
+              </p>
+            ) : (
+              <ul className="tight">
+                {replayStep.results.map((r, i) => (
+                  <li key={i}>
+                    <span className={`pill ${r.ok ? 'ok' : 'bad'}`}>{r.ok ? 'ok' : 'failed'}</span>{' '}
+                    <span className="mono">{r.note}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <h2>Ledger at this step</h2>
+          <div className="card">
+            {replayStep.ledger ? (
+              <pre className="log">{renderLedger(replayStep.ledger)}</pre>
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>
+                The baseline keeps no ledger — only the harness carries one.
+              </p>
+            )}
+          </div>
+        </>
+      )}
 
       <h2>Undo</h2>
       <div className="card">

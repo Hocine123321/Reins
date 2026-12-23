@@ -95,6 +95,7 @@ export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
     const record: StepRecord = {
       index,
       frameId: shot.frameId,
+      frame: shot.dataUrl,
       commands,
       results,
       latencyMs: firstActionAt === 0 ? 0 : Math.max(0, firstActionAt - shot.at),

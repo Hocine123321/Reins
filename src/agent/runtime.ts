@@ -220,6 +220,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     const record: StepRecord = {
       index,
       frameId: shot.frameId,
+      frame: shot.dataUrl,
       commands,
       results: executed,
       latencyMs,
@@ -238,6 +239,10 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
 
     // The ledger advances from what actually happened, not from what was asked.
     ledger = updateLedgerFromStep(ledger, commands, executed, await executor.describe())
+    // The step keeps the ledger as it stood when it ended, so a run can be
+    // replayed: a step without its own ledger would be read against the last
+    // one, which is not what it saw.
+    record.ledger = ledger
     opts.onLedger?.(ledger)
 
     if (!finished) {
@@ -340,12 +345,15 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       steps.push({
         index: steps.length,
         frameId: afterRepair.frameId,
+        frame: afterRepair.dataUrl,
+        ledger,
         commands: repairCommands.map(formatForRecord),
         results: repairResults,
         latencyMs: 0,
         usage: repair.usage,
         prefixStable: false,
-        prefixHash: 'repair'
+        prefixHash: 'repair',
+        retried: true
       })
     }
   } else if (mode === 'harness') {

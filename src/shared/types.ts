@@ -6,6 +6,8 @@
  * into a plain Node script that scores the suite in CI.
  */
 
+import type { Ledger } from './ledger'
+
 export type AppId = 'sheet' | 'mail' | 'files' | 'form' | 'settings'
 
 export interface Rect {
@@ -133,6 +135,12 @@ export interface StepRecord {
   /** True when the prompt prefix was byte-identical to the previous step. */
   prefixStable: boolean
   prefixHash: string
+  /** The frame the step acted on, as a data URL — what the replay shows. */
+  frame?: string
+  /** The ledger as it stood when this step ended. Absent on the baseline, which has none. */
+  ledger?: Ledger
+  /** True when this step was a repair round after verification failed. */
+  retried?: boolean
 }
 
 export interface RunResult {
