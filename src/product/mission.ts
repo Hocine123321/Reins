@@ -6,6 +6,7 @@ export type MissionEvent =
   | { type: 'step'; step: StepRecord }
   | { type: 'shot'; dataUrl: string }
   | { type: 'ledger'; ledger: Ledger }
+  | { type: 'confirm'; question: string }
   | { type: 'done'; mission: Mission }
   | { type: 'error'; message: string }
 

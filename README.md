@@ -78,7 +78,7 @@ It runs the same loop on the X11 desktop — planner, bands, ledger, streaming, 
 
 **The mission window** opens next to the lab window: a goal field, Start, the live screen, the ledger, the steps and the verdict, and the missions on disk in the sidebar. Escape stops a running mission and Pause/Resume holds it between steps — nothing is spent while paused.
 
-**Two safety rules are asked, not assumed.** A submit or a delete, and a type into a password field, ask before they run: the harness calls the confirmation and a declined command is recorded as `not confirmed` and skipped. The rules live in `src/product/safety.ts`; the window's confirmation prompt is not wired yet.
+**Two safety rules are asked, not assumed.** A submit or a delete, and a type into a password field, ask before they run: the mission window shows the question with **Confirm** and **Skip it**, and a skipped command is recorded as `not confirmed` and skipped. The rules live in `src/product/safety.ts`.
 
 ## What is measured
 

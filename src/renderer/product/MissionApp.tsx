@@ -16,6 +16,7 @@ export function MissionApp(): React.ReactElement {
   const [goal, setGoal] = useState('')
   const [running, setRunning] = useState(false)
   const [paused, setPaused] = useState(false)
+  const [confirming, setConfirming] = useState<string | null>(null)
   const [screen, setScreen] = useState('')
   const [ledger, setLedger] = useState<Ledger | null>(null)
   const [steps, setSteps] = useState<StepRecord[]>([])
@@ -39,6 +40,7 @@ export function MissionApp(): React.ReactElement {
     return window.harnessLab.onMissionEvent((event: MissionEvent) => {
       if (event.type === 'step') setSteps((prev) => [...prev, event.step])
       else if (event.type === 'shot') setScreen(event.dataUrl)
+      else if (event.type === 'confirm') setConfirming(event.question)
       else if (event.type === 'ledger') setLedger(event.ledger)
       else if (event.type === 'done') {
         setMission(event.mission)
@@ -117,6 +119,35 @@ export function MissionApp(): React.ReactElement {
         {error && (
           <div className="card">
             <span className="pill bad">error</span> <span className="mono">{error}</span>
+          </div>
+        )}
+
+        {confirming !== null && (
+          <div className="card">
+            <div className="row">
+              <span className="pill warn">confirm</span>
+              <span>{confirming}</span>
+            </div>
+            <div className="row" style={{ marginTop: 10 }}>
+              <button
+                className="primary"
+                onClick={() => {
+                  void window.harnessLab.missionConfirm(true)
+                  setConfirming(null)
+                }}
+              >
+                Confirm
+              </button>
+              <button
+                className="ghost"
+                onClick={() => {
+                  void window.harnessLab.missionConfirm(false)
+                  setConfirming(null)
+                }}
+              >
+                Skip it
+              </button>
+            </div>
           </div>
         )}
 

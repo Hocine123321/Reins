@@ -156,6 +156,7 @@ ipcMain.handle('app:version', async () => app.getVersion())
 // ---- the mission window: the first slice of the full app ----
 
 let missionControl: { stop: boolean; paused: boolean } | null = null
+let pendingConfirm: ((ok: boolean) => void) | null = null
 
 function sendMission(webContents: WebContents, event: MissionEvent): void {
   if (!webContents.isDestroyed()) webContents.send('mission:event', event)
@@ -202,6 +203,12 @@ ipcMain.handle('mission:start', async (event, goal: string) => {
         maxSteps: 30,
         shouldStop: () => control.stop,
         shouldPause: () => control.paused,
+        // An irreversible command asks the window; the answer is the user's.
+        confirm: (question) =>
+          new Promise<boolean>((resolve) => {
+            pendingConfirm = resolve
+            sendMission(sender, { type: 'confirm', question })
+          }),
         onStep: (step) => sendMission(sender, { type: 'step', step }),
         onShot: (shot) => sendMission(sender, { type: 'shot', dataUrl: shot.dataUrl }),
         onLedger: (ledger) => sendMission(sender, { type: 'ledger', ledger })
@@ -227,6 +234,13 @@ ipcMain.handle('mission:pause', async () => {
   if (!missionControl) return false
   missionControl.paused = !missionControl.paused
   return missionControl.paused
+})
+
+ipcMain.handle('mission:confirm', async (_event, ok: boolean) => {
+  const resolve = pendingConfirm
+  pendingConfirm = null
+  if (resolve) resolve(ok)
+  return true
 })
 
 app.whenReady().then(() => {
