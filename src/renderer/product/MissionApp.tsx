@@ -15,6 +15,7 @@ import type { StepRecord } from '../../shared/types'
 export function MissionApp(): React.ReactElement {
   const [goal, setGoal] = useState('')
   const [running, setRunning] = useState(false)
+  const [paused, setPaused] = useState(false)
   const [screen, setScreen] = useState('')
   const [ledger, setLedger] = useState<Ledger | null>(null)
   const [steps, setSteps] = useState<StepRecord[]>([])
@@ -42,10 +43,12 @@ export function MissionApp(): React.ReactElement {
       else if (event.type === 'done') {
         setMission(event.mission)
         setRunning(false)
+        setPaused(false)
         void refreshHistory()
       } else if (event.type === 'error') {
         setError(event.message)
         setRunning(false)
+        setPaused(false)
       }
     })
   }, [refreshHistory])
@@ -69,6 +72,7 @@ export function MissionApp(): React.ReactElement {
     try {
       await window.harnessLab.missionStart(goal)
       setRunning(true)
+      setPaused(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -99,7 +103,7 @@ export function MissionApp(): React.ReactElement {
           </button>
         ))}
         <div className="sidebar-foot">
-          {running ? 'running · Esc stops' : 'idle'}
+          {running ? (paused ? 'paused' : 'running · Esc stops') : 'idle'}
         </div>
       </nav>
 
@@ -134,6 +138,13 @@ export function MissionApp(): React.ReactElement {
             </button>
             <button className="ghost" disabled={!running} onClick={() => void window.harnessLab.missionStop()}>
               Stop (Esc)
+            </button>
+            <button
+              className="ghost"
+              disabled={!running}
+              onClick={() => void window.harnessLab.missionPause().then(setPaused)}
+            >
+              {paused ? 'Resume' : 'Pause'}
             </button>
           </div>
         </div>

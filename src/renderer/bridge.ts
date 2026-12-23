@@ -36,6 +36,7 @@ export interface HarnessBridge {
   missionGet: (id: string) => Promise<Mission | null>
   missionStart: (goal: string) => Promise<{ id: string }>
   missionStop: () => Promise<boolean>
+  missionPause: () => Promise<boolean>
   onMissionEvent: (callback: (event: MissionEvent) => void) => () => void
 }
 

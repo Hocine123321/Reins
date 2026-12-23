@@ -60,6 +60,8 @@ export interface RunOptions {
   budget?: number
   /** True when the user has stopped the run — checked between steps. */
   shouldStop?: () => boolean
+  /** True while the run is paused — the loop waits between steps, not spending tokens. */
+  shouldPause?: () => boolean
 }
 
 const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, cached: 0 })
@@ -166,6 +168,12 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   let claimedSummary = ''
 
   for (let index = 0; index < maxSteps && !finished && !opts.shouldStop?.(); index += 1) {
+    // A paused run waits here, between steps, and spends nothing while it waits.
+    while (opts.shouldPause?.() && !opts.shouldStop?.()) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    if (opts.shouldStop?.()) break
+
     const shot = await executor.screenshot()
     opts.onShot?.(shot)
     const elements = await executor.elements()

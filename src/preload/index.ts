@@ -41,6 +41,7 @@ const api = {
   missionGet: (id: string): Promise<Mission | null> => ipcRenderer.invoke('mission:get', id),
   missionStart: (goal: string): Promise<{ id: string }> => ipcRenderer.invoke('mission:start', goal),
   missionStop: (): Promise<boolean> => ipcRenderer.invoke('mission:stop'),
+  missionPause: (): Promise<boolean> => ipcRenderer.invoke('mission:pause'),
   onMissionEvent: (callback: (event: MissionEvent) => void): (() => void) => {
     const listener = (_event: unknown, data: MissionEvent): void => callback(data)
     ipcRenderer.on('mission:event', listener)

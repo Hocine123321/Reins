@@ -14,6 +14,8 @@ export interface MissionOptions {
   maxSteps?: number
   /** True when the user has stopped the mission — checked between steps. */
   shouldStop?: () => boolean
+  /** True while the mission is paused — the loop waits between steps. */
+  shouldPause?: () => boolean
   onStep?: (step: StepRecord) => void
   onLedger?: (ledger: Ledger) => void
   onShot?: (shot: Screenshot) => void
@@ -52,6 +54,7 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
     ...(opts.maxSteps ? { maxSteps: opts.maxSteps } : {}),
     ...(opts.planner ? { planner: opts.planner } : {}),
     ...(opts.shouldStop ? { shouldStop: opts.shouldStop } : {}),
+    ...(opts.shouldPause ? { shouldPause: opts.shouldPause } : {}),
     judge: (verdict) =>
       verdict
         ? {

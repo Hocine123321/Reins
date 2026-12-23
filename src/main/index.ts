@@ -155,7 +155,7 @@ ipcMain.handle('app:version', async () => app.getVersion())
 
 // ---- the mission window: the first slice of the full app ----
 
-let missionControl: { stop: boolean } | null = null
+let missionControl: { stop: boolean; paused: boolean } | null = null
 
 function sendMission(webContents: WebContents, event: MissionEvent): void {
   if (!webContents.isDestroyed()) webContents.send('mission:event', event)
@@ -188,7 +188,7 @@ ipcMain.handle('mission:start', async (event, goal: string) => {
   }
 
   const mission = createMission(text)
-  const control = { stop: false }
+  const control = { stop: false, paused: false }
   missionControl = control
   const sender = event.sender
 
@@ -201,6 +201,7 @@ ipcMain.handle('mission:start', async (event, goal: string) => {
         models: DEFAULT_MODELS,
         maxSteps: 30,
         shouldStop: () => control.stop,
+        shouldPause: () => control.paused,
         onStep: (step) => sendMission(sender, { type: 'step', step }),
         onShot: (shot) => sendMission(sender, { type: 'shot', dataUrl: shot.dataUrl }),
         onLedger: (ledger) => sendMission(sender, { type: 'ledger', ledger })
@@ -220,6 +221,12 @@ ipcMain.handle('mission:start', async (event, goal: string) => {
 ipcMain.handle('mission:stop', async () => {
   if (missionControl) missionControl.stop = true
   return missionControl !== null
+})
+
+ipcMain.handle('mission:pause', async () => {
+  if (!missionControl) return false
+  missionControl.paused = !missionControl.paused
+  return missionControl.paused
 })
 
 app.whenReady().then(() => {
