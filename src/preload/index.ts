@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type {
   ActResult,
   Command,
+  DesktopId,
   ExecutorCapability,
   Screenshot,
   SubscriptionId,
@@ -9,6 +10,7 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
+import type { UpdateState } from '../main/updates'
 
 /**
  * The only surface the renderer can reach. Everything else — the providers, the
@@ -70,7 +72,12 @@ const api = {
   },
   setKey: (value: string): Promise<boolean> => ipcRenderer.invoke('key:set', value),
   hasKey: (): Promise<boolean> => ipcRenderer.invoke('key:present'),
-  version: (): Promise<string> => ipcRenderer.invoke('app:version')
+  version: (): Promise<string> => ipcRenderer.invoke('app:version'),
+  nativeDesktop: (): Promise<DesktopId> => ipcRenderer.invoke('desktop:native'),
+  checkUpdate: (): Promise<UpdateState> => ipcRenderer.invoke('updates:check'),
+  openRelease: (url?: string): Promise<boolean> => ipcRenderer.invoke('shell:release', url ?? ''),
+  openPrivacy: (kind: 'accessibility' | 'screen-recording'): Promise<boolean> =>
+    ipcRenderer.invoke('shell:privacy', kind)
 }
 
 contextBridge.exposeInMainWorld('harnessLab', api)

@@ -31,6 +31,7 @@ That artifact is the first real answer: baseline and harness side by side, per t
 Every push to `main` publishes a rolling build to the **[latest release](https://github.com/Hocine123321/harness-lab/releases/tag/latest)**, which needs no login to download:
 
 ```bash
+# Linux — AppImage or .deb
 wget https://github.com/Hocine123321/harness-lab/releases/latest/download/HarnessLab-0.1.0-x86_64.AppImage
 chmod +x HarnessLab-0.1.0-x86_64.AppImage
 ./HarnessLab-0.1.0-x86_64.AppImage
@@ -38,11 +39,23 @@ chmod +x HarnessLab-0.1.0-x86_64.AppImage
 # or, Debian/Ubuntu
 wget https://github.com/Hocine123321/harness-lab/releases/latest/download/HarnessLab-0.1.0-amd64.deb
 sudo apt install ./HarnessLab-0.1.0-amd64.deb
+
+# Windows (x64)
+wget https://github.com/Hocine123321/harness-lab/releases/latest/download/HarnessLab-0.1.0-x64.exe
+
+# macOS (Apple silicon; also HarnessLab-0.1.0-x64.dmg)
+wget https://github.com/Hocine123321/harness-lab/releases/latest/download/HarnessLab-0.1.0-arm64.dmg
 ```
 
-The two installers are attached to the release as plain files — not zipped, and no login needed. The CI run does not keep its own copy.
+The installers are attached to the release as plain files — not zipped, and no login needed. The CI run does not keep its own copy.
 
-The `Electron launches` job already proves the window reaches `did-finish-load` under `xvfb`, so a green run there means the app starts.
+**The installers are unsigned until the signing secrets are added.** CI builds the Windows `.exe` and the macOS `.dmg`s on their own runners but has no certificate: Windows SmartScreen may say "More info → Run anyway", and on macOS a downloaded app opens with right-click → Open (or System Settings → Privacy & Security → Open Anyway). To sign them, add `CSC_LINK` and `CSC_KEY_PASSWORD` as repository secrets — electron-builder picks them up; notarization on macOS needs `notarize: true` and the Apple ID secrets on top.
+
+**The first run is one screen.** The brain (a key, a local endpoint, or the mock), the desktop (started on the one this machine has), its capability report — every permission it is missing, in plain words, with a button to the macOS panes — and one sentence of privacy: the screen, and the key if one was given, go only to the brain you chose. "Run the first task" runs T01 on that desktop; "Skip" opens the tabs. The done mark is the only thing kept on disk; the key stays in memory.
+
+**The update check** asks the rolling release for the commit its notes name and compares it with the commit stamped into the build — the app says "this is the latest build", or names the newer one and opens the release page. It is a check and a hand-off, not a silent self-update: the installer you download replaces the app.
+
+The `Electron launches` job already proves the window reaches `did-finish-load` under `xvfb`, so a green run there means the app starts. It runs on Linux only; the Windows and macOS packages are built, not launched, in CI.
 
 ### 3. The thesis, which needs a real model
 
@@ -164,6 +177,8 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 
 **The Windows executor captures with GDI, not `Windows.Graphics.Capture`, and has not been run on a Windows desktop from here.** `Windows.Graphics.Capture` has no route from a stock PowerShell without WinRT and D3D11 interop in a compiled helper, so the executor takes the frame through GDI's `CopyFromScreen` (made per-monitor DPI aware first, so the frame, the screen bounds and `SendInput` share physical pixels) and the capability report says GDI — `Windows.Graphics.Capture` is the upgrade if GDI returns black frames on hardware-accelerated content. Every call is one short-lived PowerShell process, so an action pays PowerShell's startup and DLL load; the C# helper is compiled once and cached by source hash. Input reaches the signed-in session's desktop only — a UAC prompt or an elevated window ignores `SendInput` — and the frame spans the whole virtual screen, every monitor, with its origin at the virtual screen's top-left corner, which is where the model's coordinates are measured from. The platform, session, PowerShell, capture and input checks are unit-tested through a fake `powershell.exe`; the real Win32 calls (`SendInput`, `CopyFromScreen`, the DPI context) are what the first run on Windows proves.
 
+**The installers are unsigned, and the update check does not install anything.** CI builds the Windows and macOS packages on their own runners and attaches them to the rolling release, but no certificate is in the repository yet — SmartScreen and Gatekeeper will warn, and the README says so rather than calling the builds signed. The update check compares commit stamps and hands off to the release page; installing over the running app is the installer's job. The first-run screen's "Run the first task" is a lab run: it runs T01 in both modes — the naive baseline first — on the desktop you chose, and a lab run has no confirmation prompt (that rule is the mission window's). On the fixture nothing on this machine is touched; on a real desktop the agent will click and type on it. "Onboarded" is the only thing stored on disk (`localStorage`); the key stays in memory. None of this has been run on a fresh machine from here — that is what the exit criterion measures.
+
 ## Layout
 
 ```
@@ -173,14 +188,16 @@ src/main/executors/     fixture, Linux X11, Windows and macOS desktops
 src/main/windows/       the PowerShell scripts: the probe, a capture, one SendInput call
 src/main/macos/         the JXA scripts: the probe, a capture, one mouse call, a chord
 src/main/input.ts       the chords and input calls the two desktop executors share
+src/main/desktop.ts     the desktop this machine has (the first-run default)
+src/main/updates.ts     the update check against the rolling release's commit
 src/main/wayland/       the xdg-desktop-portal screen cast and its executor
 src/agent/         runtime (harness), baseline, verifier
 src/providers/     local (OpenAI-compatible), mock, OpenRouter, capability router
 src/product/       mission, brain (the routes per tier), safety, store
 src/tasks/         the twenty tasks and their predicates
 src/eval/          runner and report
-src/renderer/views/     Lab, Run, Results, Ledger, Telemetry
-src/renderer/product/   the mission window and the Brain/Routing cards
+src/renderer/views/     Welcome (first run), Lab, Run, Results, Ledger, Telemetry
+src/renderer/product/   the mission window, the Brain/Routing and Desktop cards
 scripts/score.ts   headless scorer, used by CI
 scripts/mission.ts the mission console
 ```

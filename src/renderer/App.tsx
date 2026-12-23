@@ -12,8 +12,10 @@ import { renderReportMarkdown } from '../eval/report'
 import { renderToDataUrl } from './fixture/renderBrowser'
 import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, NO_MODELS } from '../shared/routing'
 import { brainProblem, brainProvider, primaryModels, type BrainChoice } from '../product/brain'
+import type { UpdateState } from '../main/updates'
 import type { Provider } from '../providers'
 import type {
+  DesktopId,
   ExecutorCapability,
   Planner,
   PlannerChoice,
@@ -29,6 +31,8 @@ import { RunView } from './views/Run'
 import { Results } from './views/Results'
 import { LedgerView } from './views/Ledger'
 import { Telemetry } from './views/Telemetry'
+import { Welcome } from './views/Welcome'
+import { desktopLabel, desktopShort } from './product/DesktopPicker'
 
 export type Tab = 'lab' | 'run' | 'results' | 'ledger' | 'telemetry'
 
@@ -44,7 +48,16 @@ export function App(): React.ReactElement {
     localModels: { ...NO_MODELS },
     localVision: true
   })
-  const [desktop, setDesktop] = useState<'fixture' | 'x11' | 'wayland' | 'windows' | 'macos'>('fixture')
+  const [desktop, setDesktop] = useState<DesktopId>('fixture')
+  /** True once the first-run screen is done — the only thing this app stores on disk. */
+  const [onboarded, setOnboarded] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('harness-lab.onboarded') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [update, setUpdate] = useState<UpdateState | null>(null)
   const [capability, setCapability] = useState<ExecutorCapability | null>(null)
   const [planBrain, setPlanBrain] = useState<PlannerChoice>('worker')
   const [subscriptions, setSubscriptions] = useState<SubscriptionInfo[]>([])
@@ -156,6 +169,29 @@ export function App(): React.ReactElement {
   }, [desktop, refreshCapability])
 
   useEffect(() => {
+    // The first-run screen starts on the desktop this machine has, with the
+    // OpenRouter brain selected so it asks for the key, and the update check
+    // asks the rolling release whether it is the same build.
+    if (!onboarded) setEngine('openrouter')
+    let alive = true
+    void window.harnessLab
+      .nativeDesktop()
+      .then((id) => {
+        if (alive) setDesktop((current) => (current === 'fixture' ? id : current))
+      })
+      .catch(() => undefined)
+    void window.harnessLab
+      .checkUpdate()
+      .then((state) => {
+        if (alive) setUpdate(state)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
     let alive = true
     void window.harnessLab
       .subscriptions()
@@ -220,14 +256,7 @@ export function App(): React.ReactElement {
       // reason rather than failing halfway with a raw error.
       if (desktop !== 'fixture') {
         const report = await refreshCapability()
-        const name =
-          desktop === 'wayland'
-            ? 'Wayland'
-            : desktop === 'windows'
-              ? 'Windows'
-              : desktop === 'macos'
-                ? 'macOS'
-                : 'X11'
+        const name = desktopShort(desktop)
         if (!report || report.problems.length > 0) {
           setError(
             report
@@ -293,6 +322,35 @@ export function App(): React.ReactElement {
     if (task) void run([task])
   }, [run, tasks])
 
+  const openPrivacy = useCallback((kind: 'accessibility' | 'screen-recording') => {
+    void window.harnessLab.openPrivacy(kind)
+  }, [])
+
+  const openRelease = useCallback(() => {
+    void window.harnessLab.openRelease()
+  }, [])
+
+  /**
+   * Leave the first-run screen. "The first action" runs the first task on
+   * the desktop that was chosen; "Skip" just opens the app. The done mark is
+   * the only thing this app keeps on disk — the key stays in memory.
+   */
+  const finishOnboarding = useCallback(
+    (first: boolean) => {
+      try {
+        localStorage.setItem('harness-lab.onboarded', '1')
+      } catch {
+        // Storage can be refused; the screen is then shown again next launch.
+      }
+      setOnboarded(true)
+      if (first) {
+        setTab('lab')
+        runOne(tasks[0]?.id ?? '')
+      }
+    },
+    [runOne, tasks]
+  )
+
   const undoLastRun = useCallback(() => {
     // Revert the last run's mutations in reverse order, newest first, until
     // the journal is empty.
@@ -311,20 +369,21 @@ export function App(): React.ReactElement {
           Harness Lab
           <small>does the harness finish the job?</small>
         </div>
-        {(
-          [
-            ['lab', 'Lab', tasks.length],
-            ['run', 'Run', null],
-            ['results', 'Results', result ? result.runs.filter((r) => r.passed).length : null],
-            ['ledger', 'Ledger', liveLedger ? liveLedger.items.length : null],
-            ['telemetry', 'Telemetry', null]
-          ] as [Tab, string, number | null][]
-        ).map(([key, label, count]) => (
-          <button key={key} className={`nav-item ${tab === key ? 'active' : ''}`} onClick={() => setTab(key)}>
-            {label}
-            {count !== null && <span className="count">{count}</span>}
-          </button>
-        ))}
+        {onboarded &&
+          (
+            [
+              ['lab', 'Lab', tasks.length],
+              ['run', 'Run', null],
+              ['results', 'Results', result ? result.runs.filter((r) => r.passed).length : null],
+              ['ledger', 'Ledger', liveLedger ? liveLedger.items.length : null],
+              ['telemetry', 'Telemetry', null]
+            ] as [Tab, string, number | null][]
+          ).map(([key, label, count]) => (
+            <button key={key} className={`nav-item ${tab === key ? 'active' : ''}`} onClick={() => setTab(key)}>
+              {label}
+              {count !== null && <span className="count">{count}</span>}
+            </button>
+          ))}
         <div className="sidebar-foot">
           {running ? `running · ${progress.done}/${progress.total}` : 'idle'}
           <br />
@@ -336,38 +395,21 @@ export function App(): React.ReactElement {
                 ? 'OpenRouter → local fallback'
                 : 'OpenRouter'}
           <br />
-          {desktop === 'fixture'
-            ? 'fixture desktop'
-            : desktop === 'x11'
-              ? 'X11 desktop'
-              : desktop === 'wayland'
-                ? 'Wayland desktop'
-                : desktop === 'windows'
-                  ? 'Windows desktop'
-                  : 'macOS desktop'}
+          {desktopLabel(desktop)}
+          {update?.state === 'available' && (
+            <>
+              <br />
+              <button className="nav-item" onClick={openRelease}>
+                update {update.latest?.slice(0, 7) ?? 'available'}
+              </button>
+            </>
+          )}
         </div>
       </nav>
 
       <main className="main">
-        {error && (
-          <div className="card">
-            <span className="pill bad">error</span> <span className="mono">{error}</span>
-          </div>
-        )}
-
-        {tab === 'lab' && (
-          <Lab
-            tasks={tasks}
-            screen={screen}
-            canvasRef={canvasRef}
-            onPreview={preview}
-            onRunOne={runOne}
-            running={running}
-          />
-        )}
-
-        {tab === 'run' && (
-          <RunView
+        {!onboarded ? (
+          <Welcome
             engine={engine}
             setEngine={chooseEngine}
             choice={choice}
@@ -377,22 +419,62 @@ export function App(): React.ReactElement {
             setDesktop={setDesktop}
             capability={capability}
             onRecheck={() => void refreshCapability()}
-            planBrain={planBrain}
-            setPlanBrain={setPlanBrain}
-            subscriptions={subscriptions}
-            running={running}
-            progress={progress}
-            onStart={startAll}
-            taskCount={tasks.length}
-            availableModels={availableModels}
+            onOpenPrivacy={openPrivacy}
+            firstTask={{ id: tasks[0]?.id ?? 'T01', title: tasks[0]?.title ?? 'the first task' }}
+            onFirstAction={() => finishOnboarding(true)}
+            onSkip={() => finishOnboarding(false)}
+            update={update}
+            onOpenRelease={openRelease}
           />
-        )}
+        ) : (
+          <>
+            {error && (
+              <div className="card">
+                <span className="pill bad">error</span> <span className="mono">{error}</span>
+              </div>
+            )}
 
-        {tab === 'results' && (
-          <Results result={result} report={report} lastRun={lastRun} undo={undo} onUndo={undoLastRun} />
+            {tab === 'lab' && (
+              <Lab
+                tasks={tasks}
+                screen={screen}
+                canvasRef={canvasRef}
+                onPreview={preview}
+                onRunOne={runOne}
+                running={running}
+              />
+            )}
+
+            {tab === 'run' && (
+              <RunView
+                engine={engine}
+                setEngine={chooseEngine}
+                choice={choice}
+                setChoice={setChoice}
+                brainProblem={problem}
+                desktop={desktop}
+                setDesktop={setDesktop}
+                capability={capability}
+                onRecheck={() => void refreshCapability()}
+                onOpenPrivacy={openPrivacy}
+                planBrain={planBrain}
+                setPlanBrain={setPlanBrain}
+                subscriptions={subscriptions}
+                running={running}
+                progress={progress}
+                onStart={startAll}
+                taskCount={tasks.length}
+                availableModels={availableModels}
+              />
+            )}
+
+            {tab === 'results' && (
+              <Results result={result} report={report} lastRun={lastRun} undo={undo} onUndo={undoLastRun} />
+            )}
+            {tab === 'ledger' && <LedgerView ledger={liveLedger} lastRun={lastRun} />}
+            {tab === 'telemetry' && <Telemetry result={result} steps={liveSteps} />}
+          </>
         )}
-        {tab === 'ledger' && <LedgerView ledger={liveLedger} lastRun={lastRun} />}
-        {tab === 'telemetry' && <Telemetry result={result} steps={liveSteps} />}
       </main>
     </div>
   )

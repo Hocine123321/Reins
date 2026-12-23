@@ -1,7 +1,8 @@
 import React from 'react'
-import type { ExecutorCapability, PlannerChoice, SubscriptionInfo } from '../../shared/types'
+import type { DesktopId, ExecutorCapability, PlannerChoice, SubscriptionInfo } from '../../shared/types'
 import type { BrainChoice } from '../../product/brain'
 import { BrainCard, RoutingCard } from '../product/BrainControls'
+import { DesktopPicker, desktopShort } from '../product/DesktopPicker'
 
 interface Props {
   engine: 'mock' | 'openrouter' | 'local'
@@ -10,10 +11,12 @@ interface Props {
   setChoice: (value: BrainChoice) => void
   /** Why the chosen brain cannot start a run, or null when it can. */
   brainProblem: string | null
-  desktop: 'fixture' | 'x11' | 'wayland' | 'windows' | 'macos'
-  setDesktop: (value: 'fixture' | 'x11' | 'wayland' | 'windows' | 'macos') => void
+  desktop: DesktopId
+  setDesktop: (value: DesktopId) => void
   capability: ExecutorCapability | null
   onRecheck: () => void
+  /** Opens the macOS privacy panes — present when the window can open them. */
+  onOpenPrivacy?: (kind: 'accessibility' | 'screen-recording') => void
   planBrain: PlannerChoice
   setPlanBrain: (value: PlannerChoice) => void
   subscriptions: SubscriptionInfo[]
@@ -30,7 +33,7 @@ interface Props {
  *
  * The mock engine is the default so the app is useful with no key. The real
  * engines are OpenRouter, the local endpoint, or OpenRouter failing over to
- * the local endpoint. The X11 desktop needs its prerequisites checked before
+ * the local endpoint. A real desktop needs its prerequisites checked before
  * it can start, and says which one is missing when it cannot.
  */
 export function RunView({
@@ -43,6 +46,7 @@ export function RunView({
   setDesktop,
   capability,
   onRecheck,
+  onOpenPrivacy,
   planBrain,
   setPlanBrain,
   subscriptions,
@@ -54,14 +58,7 @@ export function RunView({
 }: Props): React.ReactElement {
   const desktopReady = desktop === 'fixture' || (capability !== null && capability.problems.length === 0)
   const canStart = !running && desktopReady && (engine === 'mock' || brainProblem === null)
-  const backendName =
-    desktop === 'wayland'
-      ? 'Wayland'
-      : desktop === 'windows'
-        ? 'Windows'
-        : desktop === 'macos'
-          ? 'macOS'
-          : 'X11'
+  const backendName = desktopShort(desktop)
 
   return (
     <>
@@ -71,106 +68,14 @@ export function RunView({
         harness (prompt bands, ledger, streaming executor, verifier). The score is the difference between them.
       </p>
 
-      <h2>Desktop</h2>
-      <div className="card">
-        <div className="row" style={{ marginBottom: 12 }}>
-          <button
-            className={desktop === 'fixture' ? 'primary' : 'ghost'}
-            disabled={running}
-            onClick={() => setDesktop('fixture')}
-          >
-            Fixture desktop
-          </button>
-          <button
-            className={desktop === 'x11' ? 'primary' : 'ghost'}
-            disabled={running}
-            onClick={() => setDesktop('x11')}
-          >
-            Linux X11 desktop
-          </button>
-          <button
-            className={desktop === 'wayland' ? 'primary' : 'ghost'}
-            disabled={running}
-            onClick={() => setDesktop('wayland')}
-          >
-            Wayland desktop (portal)
-          </button>
-          <button
-            className={desktop === 'windows' ? 'primary' : 'ghost'}
-            disabled={running}
-            onClick={() => setDesktop('windows')}
-          >
-            Windows desktop
-          </button>
-          <button
-            className={desktop === 'macos' ? 'primary' : 'ghost'}
-            disabled={running}
-            onClick={() => setDesktop('macos')}
-          >
-            macOS desktop
-          </button>
-          {desktop !== 'fixture' && (
-            <button className="ghost" disabled={running} onClick={onRecheck}>
-              Check again
-            </button>
-          )}
-        </div>
-
-        {desktop === 'fixture' ? (
-          <p className="muted" style={{ margin: 0 }}>
-            The in-app desktop: a stateful spreadsheet, mail inbox, file manager, expense form and settings
-            panel, drawn in-process. Deterministic, and the only desktop the task predicates can score.
-          </p>
-        ) : capability === null ? (
-          <p className="muted" style={{ margin: 0 }}>
-            Checking the {backendName} backend…
-          </p>
-        ) : (
-          <>
-            <table>
-              <thead>
-                <tr>
-                  <th>Check</th>
-                  <th>Result</th>
-                </tr>
-              </thead>
-              <tbody>
-                {capability.checks.map((check) => (
-                  <tr key={check.label}>
-                    <td>{check.label}</td>
-                    <td>
-                      <span className={`pill ${check.ok ? 'ok' : 'bad'}`}>{check.ok ? 'ok' : 'missing'}</span>{' '}
-                      <span className="muted">{check.detail}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {capability.problems.length > 0 ? (
-              <div className="note">
-                The run will not start on this desktop:
-                <ul className="tight">
-                  {capability.problems.map((problem) => (
-                    <li key={problem}>{problem}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <p className="muted" style={{ marginBottom: 0 }}>
-                {desktop === 'wayland'
-                  ? 'Frames come from the portal’s screen cast, so the first one shows its share dialog — accept it to start. Input stays on the X11 backend: clicks and keys reach XWayland windows only. '
-                  : desktop === 'windows'
-                    ? 'Every step captures this machine’s virtual screen through GDI CopyFromScreen — the process is per-monitor DPI aware, so the frame and SendInput share one coordinate space in physical pixels. Input goes through SendInput and reaches the signed-in session’s desktop; a UAC prompt or an elevated window ignores it. '
-                    : desktop === 'macos'
-                      ? 'Every step captures this machine’s main display with screencapture, in pixels — twice the points on a Retina display — and each coordinate is divided by the measured scale before CGEvent posts it, so a click lands where the model saw the control. Typed text goes through System Events. Accessibility and Screen Recording must be granted to the app that runs osascript — Harness Lab, or the terminal in the console. '
-                      : 'Every step captures this machine’s screen, and clicks and keys go to whatever window is on top. '}
-                The task predicates read the fixture&apos;s state, so a run here records telemetry and evidence,
-                and the outcome reads “not scored”.
-              </p>
-            )}
-          </>
-        )}
-      </div>
+      <DesktopPicker
+        desktop={desktop}
+        setDesktop={setDesktop}
+        capability={capability}
+        onRecheck={onRecheck}
+        running={running}
+        onOpenPrivacy={onOpenPrivacy}
+      />
 
       <BrainCard engine={engine} setEngine={setEngine} choice={choice} setChoice={setChoice} />
 
@@ -232,12 +137,7 @@ export function RunView({
         </div>
       </div>
 
-      <RoutingCard
-        engine={engine}
-        choice={choice}
-        setChoice={setChoice}
-        availableModels={availableModels}
-      />
+      <RoutingCard engine={engine} choice={choice} setChoice={setChoice} availableModels={availableModels} />
 
       <h2>Start</h2>
       <div className="card">

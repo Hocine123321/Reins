@@ -1,6 +1,7 @@
 import type {
   ActResult,
   Command,
+  DesktopId,
   ExecutorCapability,
   Screenshot,
   SubscriptionId,
@@ -8,6 +9,7 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
+import type { UpdateState } from '../main/updates'
 
 /**
  * The part of the preload bridge the renderer uses.
@@ -54,6 +56,14 @@ export interface HarnessBridge {
   missionPause: () => Promise<boolean>
   missionConfirm: (ok: boolean) => Promise<boolean>
   onMissionEvent: (callback: (event: MissionEvent) => void) => () => void
+  /** The desktop this machine has — where the first-run screen starts. */
+  nativeDesktop: () => Promise<DesktopId>
+  /** The update check, against the rolling release's notes. */
+  checkUpdate: () => Promise<UpdateState>
+  /** Open the release page for the installer; any other URL is ignored. */
+  openRelease: (url?: string) => Promise<boolean>
+  /** Open one of the two macOS privacy panes, where a permission is granted. */
+  openPrivacy: (kind: 'accessibility' | 'screen-recording') => Promise<boolean>
 }
 
 declare global {

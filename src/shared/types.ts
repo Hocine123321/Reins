@@ -177,6 +177,9 @@ export interface RunResult {
 
 export type RunMode = 'naive' | 'harness'
 
+/** Which desktop the app drives: the in-app fixture, or a real one. */
+export type DesktopId = 'fixture' | 'x11' | 'wayland' | 'windows' | 'macos'
+
 /** One value the agent changed, with what it was before. */
 export interface UndoChange {
   /** A cell, a form field, a settings toggle, or a file's folder. */

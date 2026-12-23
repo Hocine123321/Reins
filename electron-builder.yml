@@ -32,5 +32,23 @@ linux:
     deterministic desktop fixture, and can drive a real X11 desktop through one
     executor interface. It ships the task ledger, the independent verifier and
     the prompt-band cache discipline that the harness thesis depends on.
+win:
+  target:
+    - nsis
+mac:
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  category: public.app-category.developer-tools
+  # Signing turns on when the signing secrets are in the repo (CSC_LINK and
+  # CSC_KEY_PASSWORD; notarization needs `notarize: true` and the Apple ID
+  # secrets on top). Without them electron-builder writes an unsigned build —
+  # the README says so plainly, rather than pretending a signature exists.
 npmRebuild: false
 publish: null

@@ -13,7 +13,22 @@ import { brainProvider, brainProblem, primaryModels, type BrainChoice } from '..
 import { createMission, type MissionEvent } from '../product/mission'
 import { runMission } from '../product/run-mission'
 import { listMissions, loadMission, saveMission } from '../product/store'
-import type { Command, SubscriptionId } from '../shared/types'
+import { nativeDesktop } from './desktop'
+import { parseReleaseSha, updateState, type UpdateState } from './updates'
+import type { Command, DesktopId, SubscriptionId } from '../shared/types'
+
+/**
+ * The commit this build was made from, stamped in by electron-vite's define
+ * from HARNESS_BUILD_SHA. A build run from source says 'dev'.
+ */
+declare const __BUILD_SHA__: string
+
+function buildSha(): string {
+  return typeof __BUILD_SHA__ === 'string' ? __BUILD_SHA__ : 'dev'
+}
+
+const RELEASE_PAGE = 'https://github.com/Hocine123321/harness-lab/releases/tag/latest'
+const RELEASE_API = 'https://api.github.com/repos/Hocine123321/harness-lab/releases/tags/latest'
 
 const isSmokeTest = process.argv.includes('--smoke')
 
@@ -196,6 +211,53 @@ ipcMain.handle('key:set', async (_event, value: string) => {
 ipcMain.handle('key:present', async () => (process.env['HARNESS_OPENROUTER_KEY'] ?? '') !== '')
 
 ipcMain.handle('app:version', async () => app.getVersion())
+
+// The desktop this machine has — what the first-run screen starts on.
+ipcMain.handle('desktop:native', async (): Promise<DesktopId> => nativeDesktop())
+
+// The update check: the rolling release's notes name the commit it was built
+// from, and this build's commit is stamped in. A check and a hand-off — the
+// release page opens for the installer; nothing replaces a running app.
+ipcMain.handle('updates:check', async (): Promise<UpdateState> => {
+  const current = buildSha()
+  if (current === 'dev') return { state: 'dev', current }
+  try {
+    const res = await fetch(RELEASE_API, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Harness-Lab' }
+    })
+    if (!res.ok) {
+      return { state: 'unknown', current, detail: `GitHub answered ${res.status}` }
+    }
+    const json = (await res.json()) as Record<string, unknown>
+    const body = typeof json['body'] === 'string' ? json['body'] : ''
+    const url = typeof json['html_url'] === 'string' ? json['html_url'] : RELEASE_PAGE
+    const latest = parseReleaseSha(body)
+    const next = updateState(current, latest)
+    return { ...next, ...(next.state === 'current' || next.state === 'available' ? { url } : {}) }
+  } catch (err) {
+    return { state: 'unknown', current, detail: err instanceof Error ? err.message : String(err) }
+  }
+})
+
+// Only the release page is opened from the renderer, whatever URL it passes.
+ipcMain.handle('shell:release', async (_event, url: string) => {
+  const target = url.startsWith('https://github.com/Hocine123321/harness-lab/releases')
+    ? url
+    : RELEASE_PAGE
+  await shell.openExternal(target)
+  return true
+})
+
+// The two macOS privacy panes, opened at the pane the capability report names.
+ipcMain.handle('shell:privacy', async (_event, kind: string) => {
+  if (process.platform !== 'darwin') return false
+  const pane =
+    kind === 'accessibility'
+      ? 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'
+      : 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
+  await shell.openExternal(pane)
+  return true
+})
 
 // ---- the mission window: the first slice of the full app ----
 

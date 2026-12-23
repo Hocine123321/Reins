@@ -147,11 +147,12 @@ jobs:
         run: pnpm dist:linux
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          HARNESS_BUILD_SHA: ${{ github.sha }}
 
       - name: List what came out
         run: ls -la release/
 
-      # The two installers go straight onto the release. No artifact step: it
+      # The installers go straight onto the release. No artifact step: it
       # always wraps what it uploads in a zip, and it needs a GitHub login to
       # fetch. Release assets are served one file at a time, to anyone.
       - name: Publish the AppImage and the .deb
@@ -165,21 +166,156 @@ jobs:
           body: |
             Built from `${{ github.sha }}` on `${{ github.ref_name }}`.
 
-            **Install on Linux**
+            **Install**
 
-            ```bash
-            # AppImage — no install, just run it
-            chmod +x HarnessLab-*.AppImage
-            ./HarnessLab-*.AppImage
+            - **Windows** — the release's `.exe` (x64): run it. Unsigned until the
+              signing secrets are set — SmartScreen may ask for "More info → Run
+              anyway".
+            - **macOS** — the arm64 or x64 `.dmg`: open it and drag Harness Lab to
+              Applications. Unsigned until the signing secrets are set — right-click
+              → Open, or allow it in System Settings → Privacy & Security.
+            - **Linux** — the `.AppImage` (no install, just `chmod +x` and run it) or
+              the `.deb` (`sudo apt install ./HarnessLab-*.deb`).
 
-            # or Debian/Ubuntu
-            sudo apt install ./HarnessLab-*_amd64.deb
-            ```
+            The first run asks for a key (or a local endpoint), explains the
+            permissions your desktop needs, and runs the first task.
 
             This build passes typecheck, the unit tests, the deterministic
-            score, and the Electron launch check. It has **not** been run
+            score, and the Linux Electron launch check. It has **not** been run
             against a real model — the lift figure needs an OpenRouter key and
             a machine you are sitting in front of.
           files: |
             release/*.AppImage
             release/*.deb
+
+  package-win:
+    name: Package and publish the Windows build
+    # After the Linux job: it creates the release, these two attach to it.
+    needs: [test, package]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: pnpm install --no-frozen-lockfile
+
+      - name: Build and package
+        run: pnpm dist:win
+        env:
+          HARNESS_BUILD_SHA: ${{ github.sha }}
+          # Empty until the secrets are added — the build is then unsigned.
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+
+      - name: List what came out
+        run: ls release/
+
+      - name: Publish the Windows installer
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Harness Lab — latest build
+          make_latest: 'true'
+          fail_on_unmatched_files: true
+          body: |
+            Built from `${{ github.sha }}` on `${{ github.ref_name }}`.
+
+            **Install**
+
+            - **Windows** — the release's `.exe` (x64): run it. Unsigned until the
+              signing secrets are set — SmartScreen may ask for "More info → Run
+              anyway".
+            - **macOS** — the arm64 or x64 `.dmg`: open it and drag Harness Lab to
+              Applications. Unsigned until the signing secrets are set — right-click
+              → Open, or allow it in System Settings → Privacy & Security.
+            - **Linux** — the `.AppImage` (no install, just `chmod +x` and run it) or
+              the `.deb` (`sudo apt install ./HarnessLab-*.deb`).
+
+            The first run asks for a key (or a local endpoint), explains the
+            permissions your desktop needs, and runs the first task.
+
+            This build passes typecheck, the unit tests, the deterministic
+            score, and the Linux Electron launch check. It has **not** been run
+            against a real model — the lift figure needs an OpenRouter key and
+            a machine you are sitting in front of.
+          files: |
+            release/*.exe
+
+  package-mac:
+    name: Package and publish the macOS build
+    needs: [test, package]
+    runs-on: macos-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: pnpm install --no-frozen-lockfile
+
+      - name: Build and package
+        run: pnpm dist:mac
+        env:
+          HARNESS_BUILD_SHA: ${{ github.sha }}
+          # Empty until the secrets are added — the build is then unsigned.
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+
+      - name: List what came out
+        run: ls release/
+
+      - name: Publish the macOS installer
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Harness Lab — latest build
+          make_latest: 'true'
+          fail_on_unmatched_files: true
+          body: |
+            Built from `${{ github.sha }}` on `${{ github.ref_name }}`.
+
+            **Install**
+
+            - **Windows** — the release's `.exe` (x64): run it. Unsigned until the
+              signing secrets are set — SmartScreen may ask for "More info → Run
+              anyway".
+            - **macOS** — the arm64 or x64 `.dmg`: open it and drag Harness Lab to
+              Applications. Unsigned until the signing secrets are set — right-click
+              → Open, or allow it in System Settings → Privacy & Security.
+            - **Linux** — the `.AppImage` (no install, just `chmod +x` and run it) or
+              the `.deb` (`sudo apt install ./HarnessLab-*.deb`).
+
+            The first run asks for a key (or a local endpoint), explains the
+            permissions your desktop needs, and runs the first task.
+
+            This build passes typecheck, the unit tests, the deterministic
+            score, and the Linux Electron launch check. It has **not** been run
+            against a real model — the lift figure needs an OpenRouter key and
+            a machine you are sitting in front of.
+          files: |
+            release/*.dmg
+
