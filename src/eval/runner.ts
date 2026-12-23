@@ -32,6 +32,8 @@ export interface ModeSummary {
   rate: number
   medianLatencyMs: number
   p95LatencyMs: number
+  /** Median wall-clock task time, in ms. */
+  medianDurationMs: number
   totalTokens: number
   totalSteps: number
   misclicks: number
@@ -41,6 +43,8 @@ export interface ModeSummary {
   totalCost: number
   /** Steps asked again after the screen did not change. */
   retries: number
+  /** Ticks the change gate waited on an unchanged screen before model calls. */
+  gateSkips: number
   /** Input tokens served from the cache, across this mode. */
   totalCached: number
   /** Input tokens across this mode — the denominator of the cached share. */
@@ -83,12 +87,17 @@ export function summarise(mode: RunMode, runs: RunResult[]): ModeSummary {
     rate: mine.length === 0 ? 0 : passed / mine.length,
     medianLatencyMs: percentile(latencies, 50),
     p95LatencyMs: percentile(latencies, 95),
+    medianDurationMs: percentile(
+      mine.map((r) => r.durationMs),
+      50
+    ),
     totalTokens: mine.reduce((n, r) => n + r.usage.input + r.usage.output, 0),
     totalSteps: allSteps,
     misclicks: mine.reduce((n, r) => n + r.noChangeClicks, 0),
     prefixStability: allSteps === 0 ? 0 : stable / allSteps,
     totalCost: mine.reduce((n, r) => n + r.cost, 0),
     retries: mine.flatMap((r) => r.steps.filter((s) => s.retried)).length,
+    gateSkips: mine.reduce((n, r) => n + r.steps.reduce((m, s) => m + (s.gateSkipped ?? 0), 0), 0),
     totalCached: mine.reduce((n, r) => n + r.usage.cached, 0),
     totalInput: mine.reduce((n, r) => n + r.usage.input, 0)
   }

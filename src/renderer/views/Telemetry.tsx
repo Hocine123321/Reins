@@ -127,6 +127,18 @@ export function Telemetry({ result, steps }: Props): React.ReactElement {
                   <td className="num">{result.summary.harness?.retries ?? 0}</td>
                 </tr>
                 <tr>
+                  <td>Median task time</td>
+                  <td className="num">
+                    {result.summary.harness
+                      ? `${(result.summary.harness.medianDurationMs / 1000).toFixed(1)} s`
+                      : '—'}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Gate skips</td>
+                  <td className="num">{result.summary.harness?.gateSkips ?? 0}</td>
+                </tr>
+                <tr>
                   <td>Cost</td>
                   <td className="num">{formatUsd(result.summary.harness?.totalCost ?? 0)}</td>
                 </tr>

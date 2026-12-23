@@ -88,6 +88,9 @@ describe('a run on a real desktop', () => {
       models,
       mode: 'harness',
       maxSteps: 4,
+      // The fake frame never changes; without a 0 wait the change gate would
+      // poll it until its bound on the second step.
+      changeGate: { waitMs: 0 },
       onShot: (shot) => frames.push(shot.frameId)
     })
 

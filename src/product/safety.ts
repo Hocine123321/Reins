@@ -1,5 +1,12 @@
 import type { Command } from '../shared/types'
 
+/**
+ * How long a consequential-action review card waits before the action goes
+ * ahead. The rules stay instant on the action line; the human gets a short
+ * window to cancel, not an unbounded wait.
+ */
+export const REVIEW_PAUSE_MS = 5000
+
 /** The words that name an irreversible act — a submit, a delete, a send, a pay. */
 const IRREVERSIBLE = /\b(submit|delete|remove|trash|send|pay|purchase|confirm|apply)\b/i
 

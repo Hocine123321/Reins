@@ -16,17 +16,11 @@
  * to disk when it ends.
  */
 import { nativeExecutor } from '../src/main/executors/native'
-import { brainProblem, brainProvider, primaryModels, type BrainChoice } from '../src/product/brain'
-import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, NO_MODELS, type Models } from '../src/shared/routing'
+import { brainProvider, primaryModels } from '../src/product/brain'
+import { brainFromEnv } from '../src/product/brain-env'
 import { createMission } from '../src/product/mission'
 import { runMission } from '../src/product/run-mission'
 import { saveMission } from '../src/product/store'
-
-/** Three comma-separated model ids: worker, verifier, decider. */
-function parseLocalModels(raw: string): Models {
-  const [worker = '', verifier = '', decider = ''] = raw.split(',').map((s) => s.trim())
-  return { worker, verifier, decider }
-}
 
 async function main(): Promise<void> {
   const goal = process.argv.slice(2).join(' ').trim()
@@ -36,36 +30,7 @@ async function main(): Promise<void> {
     return
   }
 
-  const key = (process.env['HARNESS_OPENROUTER_KEY'] ?? '').trim()
-  const localUrl = (process.env['HARNESS_LOCAL_URL'] ?? '').trim()
-  if (key === '' && localUrl === '') {
-    console.error(
-      'Set HARNESS_OPENROUTER_KEY, or HARNESS_LOCAL_URL with HARNESS_LOCAL_MODELS="worker,verifier,decider".'
-    )
-    process.exitCode = 1
-    return
-  }
-
-  const localModels =
-    localUrl === '' ? { ...NO_MODELS } : parseLocalModels(process.env['HARNESS_LOCAL_MODELS'] ?? '')
-  const anyLocal =
-    localModels.worker.trim() !== '' || localModels.verifier.trim() !== '' || localModels.decider.trim() !== ''
-
-  const choice: BrainChoice = {
-    // With no key the mission runs on the local endpoint alone: no OpenRouter
-    // request is made at all.
-    engine: key === '' ? 'local' : 'openrouter',
-    apiKey: key,
-    localUrl: localUrl === '' ? DEFAULT_LOCAL_URL : localUrl,
-    // Both set, with local models: OpenRouter answers first, the local
-    // endpoint takes over when a call fails.
-    fallback: key !== '' && localUrl !== '' && anyLocal,
-    models: { ...DEFAULT_MODELS },
-    localModels,
-    localVision: (process.env['HARNESS_LOCAL_VISION'] ?? '1') !== '0'
-  }
-
-  const problem = brainProblem(choice)
+  const { choice, problem } = brainFromEnv()
   if (problem !== null) {
     console.error(problem)
     process.exitCode = 1
@@ -110,6 +75,7 @@ async function main(): Promise<void> {
     }
   }
   console.log(`saved: ${path}`)
+  executor.stop?.()
 }
 
 main().catch((err: unknown) => {

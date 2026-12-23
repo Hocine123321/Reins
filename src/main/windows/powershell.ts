@@ -113,6 +113,25 @@ namespace HarnessLab
     [DllImport("user32.dll")]
     static extern short VkKeyScan(char ch);
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct LASTINPUTINFO
+    {
+      public uint cbSize;
+      public uint dwTime;
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+    public static uint IdleMs()
+    {
+      LASTINPUTINFO info = new LASTINPUTINFO();
+      info.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+      if (!GetLastInputInfo(ref info)) return 0;
+      uint now = unchecked((uint)Environment.TickCount);
+      return now - info.dwTime;
+    }
+
     static bool aware = false;
 
     public static void Init()
@@ -512,68 +531,196 @@ export function parseInput(text: string): { ok: boolean; detail: string } | null
   return null
 }
 
-/** One frame of the virtual screen, in physical pixels, written to `path` as a PNG. */
-export function captureScript(dll: string, path: string): string {
-  return [
-    ...head(`harness-capture ${path}`),
-    `Add-Type -AssemblyName System.Windows.Forms`,
-    `Add-Type -AssemblyName System.Drawing`,
-    ...loadHelper(dll),
-    `$b = [System.Windows.Forms.SystemInformation]::VirtualScreen`,
-    `$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height`,
-    `$g = [System.Drawing.Graphics]::FromImage($bmp)`,
-    `$g.CopyFromScreen($b.X, $b.Y, 0, 0, $bmp.Size)`,
-    `$out = ${psString(path)}`,
-    `$bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)`,
-    `$g.Dispose()`,
-    `$bmp.Dispose()`,
-    `Write-Output ("CAPTURE {0} {1}" -f $b.Width, $b.Height)`
-  ].join('\n')
+/** Read the long-lived helper's handshake object into the probe facts. */
+export function probeFromHandshake(hello: unknown): ProbeInfo | null {
+  if (hello === null || typeof hello !== 'object') return null
+  const raw = hello as Record<string, unknown>
+  const origin = raw['origin'] as Record<string, unknown> | null | undefined
+  const size = raw['size'] as Record<string, unknown> | null | undefined
+  const session = typeof raw['session'] === 'number' ? raw['session'] : null
+  const version = typeof raw['version'] === 'string' ? raw['version'] : null
+  if (session === null || version === null || !origin || !size) return null
+  const ox = typeof origin['x'] === 'number' ? origin['x'] : null
+  const oy = typeof origin['y'] === 'number' ? origin['y'] : null
+  const w = typeof size['w'] === 'number' ? size['w'] : null
+  const h = typeof size['h'] === 'number' ? size['h'] : null
+  if (ox === null || oy === null || w === null || h === null) return null
+  return {
+    session,
+    origin: { x: ox, y: oy },
+    size: { width: w, height: h },
+    version
+  }
+}
+
+/** Read the handshake's input check: the probe's no-op SendInput move. */
+export function inputFromHandshake(hello: unknown): { ok: boolean; detail: string } | null {
+  if (hello === null || typeof hello !== 'object') return null
+  const input = (hello as Record<string, unknown>)['input'] as Record<string, unknown> | null | undefined
+  if (!input) return null
+  const ok = input['ok'] === true
+  const detail = typeof input['detail'] === 'string' ? input['detail'] : ok ? 'SendInput answered' : 'refused'
+  return { ok, detail }
 }
 
 /**
- * The one SendInput call a script makes, with its values as literals.
- *
- * The call sits in a try/catch that prints `INPUT ok` or
- * `INPUT refused: <why>` — the reason reaches the step's note in the
- * helper's own words, not buried in a PowerShell error record.
+ * The long-lived Windows helper script: one PowerShell process that compiles
+ * the helper once, announces itself with a JSON line, then answers one JSON
+ * request per line on stdin — probe, capture, input, idle and elements — until
+ * stdin closes or it is asked to quit.
  */
-export function actScript(dll: string, call: InputCall): string {
-  const lines = [...head(`harness-act ${call.kind}`), ...loadHelper(dll)]
-  const helper = '[HarnessLab.WindowsInput]::'
-  let run = ''
-  switch (call.kind) {
-    case 'move':
-      run = `${helper}Move(${call.x}, ${call.y})`
-      break
-    case 'click':
-      run = `${helper}Click(${call.x}, ${call.y}, ${psString(call.button)}, ${call.times})`
-      break
-    case 'drag':
-      run = `${helper}Drag(${call.x1}, ${call.y1}, ${call.x2}, ${call.y2})`
-      break
-    case 'scroll':
-      run = `${helper}Scroll(${call.x}, ${call.y}, ${call.dx}, ${call.dy})`
-      break
-    case 'type':
-      run = `${helper}TypeText(${psString(Buffer.from(call.text, 'utf8').toString('base64'))})`
-      break
-    case 'key':
-      run = `${helper}Key(${psString(call.mods)}, ${psString(call.key)})`
-      break
-    case 'release':
-      run = `${helper}Release()`
-      break
-  }
+export function daemonScript(dll: string): string {
   return [
-    ...lines,
+    `$ErrorActionPreference = 'Stop'`,
+    `[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)`,
+    `try { [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}`,
+    `Add-Type -AssemblyName System.Windows.Forms`,
+    `Add-Type -AssemblyName System.Drawing`,
+    `# harness-daemon`,
+    ...loadHelper(dll),
+    `$uia = $true`,
     `try {`,
-    `  ${run}`,
-    `  Write-Output "INPUT ok"`,
+    `  Add-Type -AssemblyName UIAutomationClient`,
+    `  Add-Type -AssemblyName UIAutomationTypes`,
+    `} catch { $uia = $false }`,
+    `function Send-Reply($obj) {`,
+    `  $json = $obj | ConvertTo-Json -Compress -Depth 8`,
+    `  [Console]::Out.WriteLine($json)`,
+    `  [Console]::Out.Flush()`,
+    `}`,
+    `function Role-Of($type) {`,
+    `  switch ($type) {`,
+    `    'Button' { return 'button' }`,
+    `    'Edit' { return 'field' }`,
+    `    'Document' { return 'field' }`,
+    `    'DataItem' { return 'cell' }`,
+    `    'ListItem' { return 'row' }`,
+    `    'TreeItem' { return 'row' }`,
+    `    'MenuItem' { return 'row' }`,
+    `    'CheckBox' { return 'toggle' }`,
+    `    'RadioButton' { return 'toggle' }`,
+    `    'TabItem' { return 'tab' }`,
+    `    default { return 'label' }`,
+    `  }`,
+    `}`,
+    `function Get-Probe {`,
+    `  $b = [System.Windows.Forms.SystemInformation]::VirtualScreen`,
+    `  $session = [System.Diagnostics.Process]::GetCurrentProcess().SessionId`,
+    `  return @{ session = [int]$session; origin = @{ x = [int]$b.X; y = [int]$b.Y }; size = @{ w = [int]$b.Width; h = [int]$b.Height }; version = $PSVersionTable.PSVersion.ToString() }`,
+    `}`,
+    `$probe = Get-Probe`,
+    `$inputOk = $true`,
+    `$inputDetail = 'SendInput answered'`,
+    `try {`,
+    `  $pos = [System.Windows.Forms.Cursor]::Position`,
+    `  [HarnessLab.WindowsInput]::Move($pos.X, $pos.Y)`,
     `} catch {`,
     `  $e = $_.Exception`,
     `  if ($e.InnerException) { $e = $e.InnerException }`,
-    `  Write-Output ("INPUT refused: " + $e.Message)`,
+    `  $inputOk = $false`,
+    `  $inputDetail = $e.Message`,
+    `}`,
+    `Send-Reply @{ ready = $true; version = $probe.version; session = $probe.session; origin = $probe.origin; size = $probe.size; input = @{ ok = $inputOk; detail = $inputDetail } }`,
+    `while ($true) {`,
+    `  $line = [Console]::In.ReadLine()`,
+    `  if ($null -eq $line) { break }`,
+    `  if ($line.Trim() -eq '') { continue }`,
+    `  $id = 0`,
+    `  $op = ''`,
+    `  try {`,
+    `    $req = $line | ConvertFrom-Json`,
+    `    if ($req.id) { $id = [int]$req.id }`,
+    `    $op = [string]$req.op`,
+    `    switch ($op) {`,
+    `      'probe' {`,
+    `        Send-Reply @{ id = $id; ok = $true; result = (Get-Probe) }`,
+    `      }`,
+    `      'capture' {`,
+    `        $b = [System.Windows.Forms.SystemInformation]::VirtualScreen`,
+    `        $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height`,
+    `        $g = [System.Drawing.Graphics]::FromImage($bmp)`,
+    `        $g.CopyFromScreen($b.X, $b.Y, 0, 0, $bmp.Size)`,
+    `        $bmp.Save([string]$req.path, [System.Drawing.Imaging.ImageFormat]::Png)`,
+    `        $g.Dispose()`,
+    `        $bmp.Dispose()`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ width = [int]$b.Width; height = [int]$b.Height } }`,
+    `      }`,
+    `      'move' {`,
+    `        [HarnessLab.WindowsInput]::Move([int]$req.x, [int]$req.y)`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
+    `      }`,
+    `      'click' {`,
+    `        $button = 'left'`,
+    `        if ($req.button) { $button = [string]$req.button }`,
+    `        $times = 1`,
+    `        if ($req.times) { $times = [int]$req.times }`,
+    `        [HarnessLab.WindowsInput]::Click([int]$req.x, [int]$req.y, $button, $times)`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
+    `      }`,
+    `      'drag' {`,
+    `        [HarnessLab.WindowsInput]::Drag([int]$req.x1, [int]$req.y1, [int]$req.x2, [int]$req.y2)`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
+    `      }`,
+    `      'scroll' {`,
+    `        [HarnessLab.WindowsInput]::Scroll([int]$req.x, [int]$req.y, [int]$req.dx, [int]$req.dy)`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
+    `      }`,
+    `      'type' {`,
+    `        [HarnessLab.WindowsInput]::TypeText([string]$req.textB64)`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
+    `      }`,
+    `      'key' {`,
+    `        [HarnessLab.WindowsInput]::Key([string]$req.mods, [string]$req.key)`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
+    `      }`,
+    `      'release' {`,
+    `        [HarnessLab.WindowsInput]::Release()`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
+    `      }`,
+    `      'idle' {`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ idleMs = [double]([HarnessLab.WindowsInput]::IdleMs()) } }`,
+    `      }`,
+    `      'elements' {`,
+    `        $list = @()`,
+    `        if ($uia) {`,
+    `          $root = [System.Windows.Automation.AutomationElement]::RootElement`,
+    `          $cond = [System.Windows.Automation.Condition]::TrueCondition`,
+    `          $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)`,
+    `          foreach ($w in $windows) {`,
+    `            if ($list.Count -ge 70) { break }`,
+    `            try {`,
+    `              $wr = $w.Current.BoundingRectangle`,
+    `              if ($wr.IsEmpty -or $wr.Width -le 0 -or $wr.Height -le 0) { continue }`,
+    `              $desc = $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)`,
+    `              foreach ($el in $desc) {`,
+    `                if ($list.Count -ge 70) { break }`,
+    `                try {`,
+    `                  $c = $el.Current`,
+    `                  $name = [string]$c.Name`,
+    `                  if ([string]::IsNullOrWhiteSpace($name)) { continue }`,
+    `                  if ($c.IsOffscreen) { continue }`,
+    `                  $r = $c.BoundingRectangle`,
+    `                  if ($r.IsEmpty -or $r.Width -lt 2 -or $r.Height -lt 2) { continue }`,
+    `                  $type = [string]$c.ControlType.ProgrammaticName`,
+    `                  $type = $type -replace '^ControlType\\.', ''`,
+    `                  $list += @{ role = (Role-Of $type); name = $name; x = [int]$r.X; y = [int]$r.Y; w = [int]$r.Width; h = [int]$r.Height }`,
+    `                } catch {}`,
+    `              }`,
+    `            } catch {}`,
+    `          }`,
+    `        }`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ elements = @($list) } }`,
+    `      }`,
+    `      default {`,
+    `        Send-Reply @{ id = $id; ok = $false; error = ('unknown op: ' + $op) }`,
+    `      }`,
+    `    }`,
+    `  } catch {`,
+    `    $e = $_.Exception`,
+    `    if ($e.InnerException) { $e = $e.InnerException }`,
+    `    try { Send-Reply @{ id = $id; ok = $false; error = $e.Message } } catch {}`,
+    `  }`,
+    `  if ($op -eq 'quit') { break }`,
     `}`
   ].join('\n')
 }

@@ -7,7 +7,7 @@ export type MissionEvent =
   | { type: 'step'; step: StepRecord }
   | { type: 'shot'; dataUrl: string }
   | { type: 'ledger'; ledger: Ledger }
-  | { type: 'confirm'; question: string }
+  | { type: 'confirm'; question: string; seconds?: number }
   | { type: 'done'; mission: Mission }
   | { type: 'error'; message: string }
 
@@ -38,8 +38,12 @@ export interface Mission {
   answeredBy?: string[]
   /** The verifier's last verdict, when it ran. */
   verdict?: Verdict
-  /** The frame the verifier was shown when it wrote that verdict. */
+  /** The frame the verifier was shown when it wrote that verdict. Kept in memory, never saved. */
   verifierFrame?: string
+  /** A short text description of what was on screen at the end — what a saved mission keeps instead of pixels. */
+  screenSummary?: string
+  /** The mission's cost in USD, from its usage at the models' published prices. */
+  cost?: number
   usage: TokenUsage
   durationMs: number
 }

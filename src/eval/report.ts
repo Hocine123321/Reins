@@ -28,15 +28,15 @@ export function renderReportMarkdown(result: SuiteResult): string {
 
   lines.push('## Score')
   lines.push('')
-  lines.push('| Mode | Passed | Binary completion | Median latency | p95 latency | Steps | Tokens | Cost | Retries | Misclicks | Prefix stable |')
-  lines.push('|---|---|---|---|---|---|---|---|---|---|---|')
+  lines.push('| Mode | Passed | Binary completion | Median latency | p95 latency | Median task time | Steps | Tokens | Cost | Retries | Gate skips | Misclicks | Prefix stable |')
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|')
 
   const order: RunMode[] = ['naive', 'harness']
   for (const mode of order) {
     const s = summary[mode]
     if (!s) continue
     lines.push(
-      `| ${mode} | ${s.passed}/${s.total} | ${(s.rate * 100).toFixed(0)}% | ${s.medianLatencyMs} ms | ${s.p95LatencyMs} ms | ${s.totalSteps} | ${s.totalTokens} | ${formatUsd(s.totalCost)} | ${s.retries} | ${s.misclicks} | ${(s.prefixStability * 100).toFixed(0)}% |`
+      `| ${mode} | ${s.passed}/${s.total} | ${(s.rate * 100).toFixed(0)}% | ${s.medianLatencyMs} ms | ${s.p95LatencyMs} ms | ${(s.medianDurationMs / 1000).toFixed(1)} s | ${s.totalSteps} | ${s.totalTokens} | ${formatUsd(s.totalCost)} | ${s.retries} | ${s.gateSkips} | ${s.misclicks} | ${(s.prefixStability * 100).toFixed(0)}% |`
     )
   }
   lines.push('')

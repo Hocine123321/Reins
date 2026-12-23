@@ -15,30 +15,31 @@ const PROBE = JSON.stringify({
 })
 
 /**
- * A fake osascript for the Linux test runner: it reads the JXA script file it
- * was handed, answers the probe from the environment, logs every script, and
- * fails on request.
+ * A fake osascript daemon for the Linux test runner: it answers the long-lived
+ * helper protocol (a ready line with the probe, then one JSON reply per
+ * request line), logs every request, and fails input on request.
  */
-const FAKE_OSASCRIPT = `#!/bin/sh
-for last in "$@"; do :; done
-if [ -n "$HARNESS_MAC_LOG" ]; then cat "$last" >> "$HARNESS_MAC_LOG"; fi
-marker=$(head -n 1 "$last")
-case "$marker" in
-  '// harness-probe')
-    printf '%s\\n' "$HARNESS_MAC_PROBE"
-    ;;
-  '// harness-mouse'|'// harness-type'|'// harness-key'|'// harness-release')
-    if [ -n "$HARNESS_MAC_FAIL" ]; then
-      printf '%s\\n' "$HARNESS_MAC_FAIL" >&2
-      exit 1
-    fi
-    ;;
-  *)
-    echo "unknown script" >&2
-    exit 1
-    ;;
-esac
-exit 0
+const FAKE_DAEMON = `
+const fs = require('node:fs')
+const readline = require('node:readline')
+const probe = JSON.parse(process.env.HARNESS_MAC_PROBE || '{}')
+process.stdout.write(JSON.stringify(Object.assign({ ready: true }, probe)) + '\\n')
+const rl = readline.createInterface({ input: process.stdin })
+const reply = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+rl.on('line', (line) => {
+  let req
+  try { req = JSON.parse(line) } catch { return }
+  if (process.env.HARNESS_MAC_LOG) fs.appendFileSync(process.env.HARNESS_MAC_LOG, JSON.stringify(req) + '\\n')
+  const id = req.id
+  if (req.op === 'probe') reply({ id, ok: true, result: probe })
+  else if (['mouse','type','key','release'].includes(req.op)) {
+    if (process.env.HARNESS_MAC_FAIL) reply({ id, ok: false, error: process.env.HARNESS_MAC_FAIL })
+    else reply({ id, ok: true, result: { note: 'ok' } })
+  } else if (req.op === 'idle') reply({ id, ok: true, result: { idleMs: 777 } })
+  else if (req.op === 'elements') reply({ id, ok: true, result: { elements: [{ role: 'AXButton', name: 'Save', x: 50, y: 100, w: 40, h: 20 }] } })
+  else if (req.op === 'quit') { reply({ id, ok: true, result: {} }); process.exit(0) }
+  else reply({ id, ok: false, error: 'unknown op: ' + req.op })
+})
 `
 
 /**
@@ -58,24 +59,27 @@ async function withFakeMac(
   fn: (ctx: { log: string }) => Promise<void>
 ): Promise<void> {
   const dir = await mkdtemp(join(tmpdir(), 'harness-lab-mac-'))
-  for (const [name, body] of [
-    ['osascript', FAKE_OSASCRIPT],
-    ['screencapture', FAKE_SCREENCAPTURE]
-  ] as const) {
-    const path = join(dir, name)
-    await writeFile(path, body, 'utf8')
-    await chmod(path, 0o755)
-  }
-  const log = join(dir, 'scripts.log')
+  const daemon = join(dir, 'daemon.js')
+  await writeFile(daemon, FAKE_DAEMON, 'utf8')
+  const osascript = join(dir, 'osascript')
+  await writeFile(osascript, `#!/bin/sh\nexec "${process.execPath}" "$HARNESS_MAC_DAEMON"\n`, 'utf8')
+  await chmod(osascript, 0o755)
+  const screencapture = join(dir, 'screencapture')
+  await writeFile(screencapture, FAKE_SCREENCAPTURE, 'utf8')
+  await chmod(screencapture, 0o755)
+  const log = join(dir, 'requests.log')
 
   const saved: Record<string, string | undefined> = {
     PATH: process.env.PATH,
+    HARNESS_MAC_DAEMON: process.env.HARNESS_MAC_DAEMON,
     HARNESS_MAC_LOG: process.env.HARNESS_MAC_LOG,
     HARNESS_MAC_PROBE: process.env.HARNESS_MAC_PROBE,
     HARNESS_MAC_FAIL: process.env.HARNESS_MAC_FAIL
   }
   process.env.PATH = `${dir}:${saved.PATH ?? ''}`
+  process.env.HARNESS_MAC_DAEMON = daemon
   process.env.HARNESS_MAC_LOG = log
+  delete process.env.HARNESS_MAC_FAIL
   for (const [key, value] of Object.entries(env)) process.env[key] = value
 
   try {
@@ -87,6 +91,15 @@ async function withFakeMac(
     }
     await rm(dir, { recursive: true, force: true })
   }
+}
+
+/** The JSON requests the fake helper logged, in order. */
+async function requests(log: string): Promise<Record<string, unknown>[]> {
+  const text = await readFile(log, 'utf8')
+  return text
+    .split('\n')
+    .filter((line) => line.startsWith('{'))
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
 }
 
 describe('the macOS probe', () => {
@@ -122,22 +135,27 @@ describe('the macOS probe', () => {
 describe('the macOS executor', () => {
   it('reports the capability from a probe and a real frame', async () => {
     await withFakeMac({ HARNESS_MAC_PROBE: PROBE }, async () => {
-      const capability = await new MacExecutor('darwin').capability()
+      const executor = new MacExecutor('darwin')
+      try {
+        const capability = await executor.capability()
 
-      expect(capability.kind).toBe('macos')
-      expect(capability.problems).toEqual([])
-      expect(capability.checks.every((check) => check.ok)).toBe(true)
-      expect(capability.checks.find((check) => check.label === 'Screen Recording')?.detail).toContain(
-        'granted'
-      )
-      expect(capability.checks.find((check) => check.label === 'Accessibility')?.detail).toContain(
-        'granted'
-      )
-      const capture = capability.checks.find((check) => check.label === 'Capture')
-      expect(capture?.detail).toContain('screencapture')
-      expect(capture?.detail).toContain('2880×1800')
-      expect(capture?.detail).toContain('2.0×')
-      expect(capability.checks.find((check) => check.label === 'Input')?.detail).toContain('CGEvent')
+        expect(capability.kind).toBe('macos')
+        expect(capability.problems).toEqual([])
+        expect(capability.checks.every((check) => check.ok)).toBe(true)
+        expect(capability.checks.find((check) => check.label === 'Screen Recording')?.detail).toContain(
+          'granted'
+        )
+        expect(capability.checks.find((check) => check.label === 'Accessibility')?.detail).toContain(
+          'granted'
+        )
+        const capture = capability.checks.find((check) => check.label === 'Capture')
+        expect(capture?.detail).toContain('screencapture')
+        expect(capture?.detail).toContain('2880×1800')
+        expect(capture?.detail).toContain('2.0×')
+        expect(capability.checks.find((check) => check.label === 'Input')?.detail).toContain('CGEvent')
+      } finally {
+        executor.stop()
+      }
     })
   }, 30_000)
 
@@ -145,21 +163,31 @@ describe('the macOS executor', () => {
     await withFakeMac(
       { HARNESS_MAC_PROBE: JSON.stringify({ ...JSON.parse(PROBE), screen: false }) },
       async () => {
-        const capability = await new MacExecutor('darwin').capability()
-        expect(capability.kind).toBe('unavailable')
-        expect(capability.problems.join(' ')).toMatch(/Screen Recording/)
-        expect(capability.checks.find((check) => check.label === 'Screen Recording')?.ok).toBe(false)
+        const executor = new MacExecutor('darwin')
+        try {
+          const capability = await executor.capability()
+          expect(capability.kind).toBe('unavailable')
+          expect(capability.problems.join(' ')).toMatch(/Screen Recording/)
+          expect(capability.checks.find((check) => check.label === 'Screen Recording')?.ok).toBe(false)
+        } finally {
+          executor.stop()
+        }
       }
     )
 
     await withFakeMac(
       { HARNESS_MAC_PROBE: JSON.stringify({ ...JSON.parse(PROBE), ax: false }) },
       async () => {
-        const capability = await new MacExecutor('darwin').capability()
-        expect(capability.kind).toBe('unavailable')
-        expect(capability.problems.join(' ')).toMatch(/Accessibility/)
-        expect(capability.checks.find((check) => check.label === 'Accessibility')?.ok).toBe(false)
-        expect(capability.checks.find((check) => check.label === 'Input')?.ok).toBe(false)
+        const executor = new MacExecutor('darwin')
+        try {
+          const capability = await executor.capability()
+          expect(capability.kind).toBe('unavailable')
+          expect(capability.problems.join(' ')).toMatch(/Accessibility/)
+          expect(capability.checks.find((check) => check.label === 'Accessibility')?.ok).toBe(false)
+          expect(capability.checks.find((check) => check.label === 'Input')?.ok).toBe(false)
+        } finally {
+          executor.stop()
+        }
       }
     )
   }, 30_000)
@@ -173,12 +201,17 @@ describe('the macOS executor', () => {
     const saved = process.env.PATH
     process.env.PATH = '/nonexistent-harness-lab'
     try {
-      const missing = await new MacExecutor('darwin').capability()
-      expect(missing.kind).toBe('unavailable')
-      expect(missing.problems.join(' ')).toMatch(/osascript did not answer/)
-      expect(missing.checks.find((check) => check.label === 'osascript')?.detail).toMatch(
-        /osascript was not found/
-      )
+      const executor = new MacExecutor('darwin')
+      try {
+        const missing = await executor.capability()
+        expect(missing.kind).toBe('unavailable')
+        expect(missing.problems.join(' ')).toMatch(/osascript did not answer/)
+        expect(missing.checks.find((check) => check.label === 'osascript')?.detail).toMatch(
+          /osascript was not found/
+        )
+      } finally {
+        executor.stop()
+      }
     } finally {
       if (saved === undefined) delete process.env.PATH
       else process.env.PATH = saved
@@ -188,64 +221,69 @@ describe('the macOS executor', () => {
   it('maps frame pixels to points and posts the mouse, the keyboard and text', async () => {
     await withFakeMac({ HARNESS_MAC_PROBE: PROBE }, async ({ log }) => {
       const executor = new MacExecutor('darwin')
+      try {
+        const shot = await executor.screenshot()
+        expect(shot.dataUrl.startsWith('data:image/png;base64,')).toBe(true)
+        expect(shot.width).toBe(2880)
+        expect(shot.height).toBe(1800)
+        expect(shot.frameId).toBe(1)
 
-      const shot = await executor.screenshot()
-      expect(shot.dataUrl.startsWith('data:image/png;base64,')).toBe(true)
-      expect(shot.width).toBe(2880)
-      expect(shot.height).toBe(1800)
-      expect(shot.frameId).toBe(1)
+        // 2880×1800 pixels over 1440×900 points: image (200, 400) is point (100, 200).
+        const click = await executor.act({ verb: 'click', x: 200, y: 400 })
+        expect(click.ok).toBe(true)
+        expect(click.note).toBe('CGEvent click 100 200 left')
 
-      // 2880×1800 pixels over 1440×900 points: image (200, 400) is point (100, 200).
-      const click = await executor.act({ verb: 'click', x: 200, y: 400 })
-      expect(click.ok).toBe(true)
-      expect(click.note).toBe('CGEvent click 100 200 left')
+        const double = await executor.act({ verb: 'double', x: 20, y: 40 })
+        expect(double.note).toBe('CGEvent click 10 20 left x2')
 
-      const double = await executor.act({ verb: 'double', x: 20, y: 40 })
-      expect(double.note).toBe('CGEvent click 10 20 left x2')
+        const drag = await executor.act({ verb: 'drag', x1: 10, y1: 20, x2: 30, y2: 40 })
+        expect(drag.note).toBe('CGEvent drag 5 10 15 20')
 
-      const drag = await executor.act({ verb: 'drag', x1: 10, y1: 20, x2: 30, y2: 40 })
-      expect(drag.note).toBe('CGEvent drag 5 10 15 20')
+        const scroll = await executor.act({ verb: 'scroll', x: 40, y: 60, dx: 0, dy: -3 })
+        expect(scroll.note).toBe('CGEvent scroll 20 30 0 -3')
 
-      const scroll = await executor.act({ verb: 'scroll', x: 40, y: 60, dx: 0, dy: -3 })
-      expect(scroll.note).toBe('CGEvent scroll 20 30 0 -3')
+        const typed = await executor.act({ verb: 'type', text: 'say "hi"' })
+        expect(typed.ok).toBe(true)
 
-      const typed = await executor.act({ verb: 'type', text: 'say "hi"' })
-      expect(typed.ok).toBe(true)
+        const unicode = await executor.act({ verb: 'type', text: 'héllo' })
+        expect(unicode.ok).toBe(true)
 
-      const unicode = await executor.act({ verb: 'type', text: 'héllo' })
-      expect(unicode.ok).toBe(true)
+        const chord = await executor.act({ verb: 'key', keys: 'cmd+s' })
+        expect(chord.ok).toBe(true)
+        expect(chord.note).toBe('CGEvent key cmd+s')
 
-      const chord = await executor.act({ verb: 'key', keys: 'cmd+s' })
-      expect(chord.ok).toBe(true)
-      expect(chord.note).toBe('CGEvent key cmd+s')
+        const both = await executor.act({ verb: 'key', keys: 'ctrl+shift+t' })
+        expect(both.note).toBe('CGEvent key ctrl+shift+t')
 
-      const both = await executor.act({ verb: 'key', keys: 'ctrl+shift+t' })
-      expect(both.note).toBe('CGEvent key ctrl+shift+t')
+        const unknown = await executor.act({ verb: 'key', keys: 'f13' })
+        expect(unknown.ok).toBe(false)
+        expect(unknown.note).toMatch(/no macOS key/)
 
-      const unknown = await executor.act({ verb: 'key', keys: 'f13' })
-      expect(unknown.ok).toBe(false)
-      expect(unknown.note).toMatch(/no macOS key/)
+        const released = await executor.act({ verb: 'release' })
+        expect(released.ok).toBe(true)
 
-      const released = await executor.act({ verb: 'release' })
-      expect(released.ok).toBe(true)
+        const sent = await requests(log)
+        const mouse = sent.filter((r) => r['op'] === 'mouse')
+        expect(mouse[0]).toMatchObject({ kind: 'click', x: 100, y: 200, button: 'left', times: 1 })
+        expect(mouse[1]).toMatchObject({ kind: 'click', x: 10, y: 20, times: 2 })
+        expect(mouse[2]).toMatchObject({ kind: 'drag', x1: 5, y1: 10, x2: 15, y2: 20 })
+        expect(mouse[3]).toMatchObject({ kind: 'scroll', x: 20, y: 30, dx: 0, dy: -3 })
 
-      const script = await readFile(log, 'utf8')
-      expect(script).toContain('screencapture -x -m -t png ')
-      expect(script).toContain('CGPointMake(100, 200)')
-      expect(script).toContain('$.kCGEventLeftMouseDown')
-      expect(script).toContain('$.kCGEventLeftMouseUp')
-      expect(script).toContain('CGEventSetIntegerValueField(e, 1, 1)')
-      expect(script).toContain('for (var i = 1; i <= 2; i++)')
-      expect(script).toContain('$.kCGEventLeftMouseDragged')
-      expect(script).toContain('CGEventCreateScrollWheelEvent2(null, 1, 2, 3, 0, 0)')
-      expect(script).toContain('se.keystroke("say \\"hi\\"")')
-      expect(script).toContain('se.keystroke("h\\u00e9llo")')
-      expect(script).toContain('CGEventCreateKeyboardEvent(null, 1, true)')
-      expect(script).toContain('var flags = 1048576')
-      expect(script).toContain('CGEventCreateKeyboardEvent(null, 17, true)')
-      expect(script).toContain('var flags = 393216')
-      expect(script).toContain('// harness-release')
-      expect(script).toContain('CGEventCreateKeyboardEvent(null, mods[i], false)')
+        const typedRequests = sent.filter((r) => r['op'] === 'type')
+        expect(typedRequests[0]?.['text']).toBe('say "hi"')
+        expect(typedRequests[1]?.['text']).toBe('héllo')
+
+        const keys = sent.filter((r) => r['op'] === 'key')
+        expect(keys[0]).toMatchObject({ code: 1, flags: 1048576 })
+        expect(keys[1]).toMatchObject({ code: 17, flags: 393216 })
+        expect(keys).toHaveLength(2)
+
+        expect(sent.some((r) => r['op'] === 'release')).toBe(true)
+        const raw = await readFile(log, 'utf8')
+        expect(raw).toContain('screencapture -x -m -t png ')
+      } finally {
+        executor.stop()
+      }
     })
   }, 30_000)
 
@@ -256,11 +294,51 @@ describe('the macOS executor', () => {
         HARNESS_MAC_FAIL: 'execution error: Not authorized to send Apple events to System Events. (-1743)'
       },
       async () => {
-        const result = await new MacExecutor('darwin').act({ verb: 'type', text: 'hello' })
-        expect(result.ok).toBe(false)
-        expect(result.note).toMatch(/Not authorized to send Apple events/)
+        const executor = new MacExecutor('darwin')
+        try {
+          const result = await executor.act({ verb: 'type', text: 'hello' })
+          expect(result.ok).toBe(false)
+          expect(result.note).toMatch(/Not authorized to send Apple events/)
+        } finally {
+          executor.stop()
+        }
       }
     )
+  }, 30_000)
+
+  it('grounds elements through the AX tree and clicks an element id in points', async () => {
+    await withFakeMac({ HARNESS_MAC_PROBE: PROBE }, async ({ log }) => {
+      const executor = new MacExecutor('darwin')
+      try {
+        await executor.screenshot()
+        const elements = await executor.elements()
+        expect(elements).toEqual([
+          {
+            id: 'e1',
+            app: 'desktop',
+            role: 'button',
+            name: 'Save',
+            rect: { x: 100, y: 200, w: 80, h: 40 }
+          }
+        ])
+
+        const found = await executor.act({ verb: 'find', description: 'save' })
+        expect(found.ok).toBe(true)
+        expect(found.note).toBe('found #e1 "Save"')
+
+        const pressed = await executor.act({ verb: 'press', target: 'e1' })
+        expect(pressed.ok).toBe(true)
+        expect(pressed.note).toBe('pressed #e1 "Save" at 140 220')
+
+        const sent = await requests(log)
+        const click = sent.find((r) => r['op'] === 'mouse' && r['kind'] === 'click')
+        expect(click).toMatchObject({ x: 70, y: 110 })
+
+        expect(await executor.idleMs()).toBe(777)
+      } finally {
+        executor.stop()
+      }
+    })
   }, 30_000)
 
   it('answers the non-input verbs without a process, and says there is no element tree', async () => {
@@ -277,6 +355,7 @@ describe('the macOS executor', () => {
     expect((await executor.act({ verb: 'focus', target: 'field' })).ok).toBe(false)
 
     expect(await executor.elements()).toEqual([])
+    expect(await executor.idleMs()).toBeNull()
     expect(await executor.describe()).toBe('')
     expect(await executor.snapshot()).toEqual({ kind: 'macos' })
     expect(await executor.stats()).toEqual({ noChangeClicks: 0, interrupts: 0 })

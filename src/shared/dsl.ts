@@ -1,4 +1,4 @@
-import type { Command, MouseButton } from './types'
+import type { Annotation, Command, MouseButton } from './types'
 
 /**
  * The line-oriented action DSL.
@@ -23,7 +23,13 @@ find "a description of a control"
 press #N
 focus #N
 done "summary"
-abort "reason"`
+abort "reason"
+point X Y
+circle X Y R
+arrow X1 Y1 X2 Y2
+label X Y "text"
+text "words"
+clear`
 
 export class DslError extends Error {
   constructor(
@@ -186,9 +192,55 @@ export function parseLine(raw: string): Command | null {
     case 'abort':
       return { verb: 'abort', reason: rest.join(' ') }
 
+    case 'point':
+      return { verb: 'point', x: int(rest[0], 'x', line), y: int(rest[1], 'y', line) }
+
+    case 'circle':
+      return {
+        verb: 'circle',
+        x: int(rest[0], 'x', line),
+        y: int(rest[1], 'y', line),
+        r: Math.max(4, int(rest[2], 'radius', line))
+      }
+
+    case 'arrow':
+      return {
+        verb: 'arrow',
+        x1: int(rest[0], 'x1', line),
+        y1: int(rest[1], 'y1', line),
+        x2: int(rest[2], 'x2', line),
+        y2: int(rest[3], 'y2', line)
+      }
+
+    case 'label':
+      return {
+        verb: 'label',
+        x: int(rest[0], 'x', line),
+        y: int(rest[1], 'y', line),
+        text: rest.slice(2).join(' ')
+      }
+
+    case 'text':
+      return { verb: 'text', text: rest.join(' ') }
+
+    case 'clear':
+      return { verb: 'clear' }
+
     default:
       throw new DslError(`unknown verb: ${verb}`, line)
   }
+}
+
+/** True when a command draws on the overlay instead of acting on the desktop. */
+export function isAnnotation(cmd: Command): cmd is Annotation {
+  return (
+    cmd.verb === 'point' ||
+    cmd.verb === 'circle' ||
+    cmd.verb === 'arrow' ||
+    cmd.verb === 'label' ||
+    cmd.verb === 'text' ||
+    cmd.verb === 'clear'
+  )
 }
 
 export interface ParsedStream {
@@ -293,5 +345,17 @@ export function formatCommand(cmd: Command): string {
       return `done "${cmd.summary}"`
     case 'abort':
       return `abort "${cmd.reason}"`
+    case 'point':
+      return `point ${cmd.x} ${cmd.y}`
+    case 'circle':
+      return `circle ${cmd.x} ${cmd.y} ${cmd.r}`
+    case 'arrow':
+      return `arrow ${cmd.x1} ${cmd.y1} ${cmd.x2} ${cmd.y2}`
+    case 'label':
+      return `label ${cmd.x} ${cmd.y} "${cmd.text}"`
+    case 'text':
+      return `text "${cmd.text}"`
+    case 'clear':
+      return 'clear'
   }
 }

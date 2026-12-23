@@ -138,8 +138,10 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
               <th>Passed</th>
               <th>Median latency</th>
               <th>p95</th>
+              <th>Task time (median)</th>
               <th>Steps</th>
               <th>Tokens</th>
+              <th>Gate skips</th>
               <th>Misclicks</th>
               <th>Cost</th>
               <th>Prefix stable</th>
@@ -154,8 +156,10 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
                 </td>
                 <td className="num">{s!.medianLatencyMs} ms</td>
                 <td className="num">{s!.p95LatencyMs} ms</td>
+                <td className="num">{(s!.medianDurationMs / 1000).toFixed(1)} s</td>
                 <td className="num">{s!.totalSteps}</td>
                 <td className="num">{s!.totalTokens}</td>
+                <td className="num">{s!.gateSkips}</td>
                 <td className="num">{s!.misclicks}</td>
                 <td className="num">{formatUsd(s!.totalCost)}</td>
                 <td>

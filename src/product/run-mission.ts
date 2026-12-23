@@ -1,7 +1,7 @@
 import { runTask } from '../agent/runtime'
 import { createLedger, type Ledger } from '../shared/ledger'
 import type { Models } from '../shared/routing'
-import type { Executor, Planner, Screenshot, StepRecord } from '../shared/types'
+import type { Annotation, Executor, Planner, Screenshot, StepRecord } from '../shared/types'
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
 import { missionStatus, type Mission } from './mission'
@@ -13,10 +13,14 @@ export interface MissionOptions {
   models: Models
   planner?: Planner
   maxSteps?: number
-  /** True when the user has stopped the mission — checked between steps. */
+  /** True when the user has stopped the mission — checked between steps and commands. */
   shouldStop?: () => boolean
   /** True while the mission is paused — the loop waits between steps. */
   shouldPause?: () => boolean
+  /** True when the mission only annotates the screen: it never clicks or types. */
+  guide?: boolean
+  /** Called for every annotation command in guide mode, so the overlay can draw it. */
+  onAnnotate?: (cmd: Annotation) => void
   onStep?: (step: StepRecord) => void
   onLedger?: (ledger: Ledger) => void
   onShot?: (shot: Screenshot) => void
@@ -56,6 +60,8 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
     ...(opts.planner ? { planner: opts.planner } : {}),
     ...(opts.shouldStop ? { shouldStop: opts.shouldStop } : {}),
     ...(opts.shouldPause ? { shouldPause: opts.shouldPause } : {}),
+    ...(opts.guide ? { guide: true } : {}),
+    ...(opts.onAnnotate ? { onAnnotate: opts.onAnnotate } : {}),
     judge: (verdict) =>
       verdict
         ? {
@@ -74,6 +80,11 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
     ...(opts.onShot ? { onShot: opts.onShot } : {})
   })
 
+  // What a saved mission keeps instead of frames: a few lines describing the
+  // final screen, or the verdict's own words when the surface has no text.
+  const described = await opts.executor.describe().catch(() => '')
+  const screenSummary = summarizeScreen(described, result.verdict)
+
   return {
     ...mission,
     status: missionStatus(result.verdict),
@@ -85,7 +96,23 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
     ...(result.answeredBy ? { answeredBy: result.answeredBy } : {}),
     ...(result.verdict ? { verdict: result.verdict } : {}),
     ...(result.verifierFrame ? { verifierFrame: result.verifierFrame } : {}),
+    ...(screenSummary !== undefined ? { screenSummary } : {}),
+    cost: result.cost,
     usage: result.usage,
     durationMs: result.durationMs
   }
+}
+
+const SUMMARY_CHARS = 400
+
+function summarizeScreen(description: string, verdict: Mission['verdict']): string | undefined {
+  const text = description.trim()
+  if (text !== '') return text.split('\n').slice(0, 12).join('\n').slice(0, SUMMARY_CHARS)
+  if (verdict) {
+    const checks = verdict.checks
+      .map((c) => `${c.passed ? 'pass' : 'FAIL'} ${c.criterion}: ${c.evidence}`)
+      .join('; ')
+    if (checks !== '') return checks.slice(0, SUMMARY_CHARS)
+  }
+  return undefined
 }

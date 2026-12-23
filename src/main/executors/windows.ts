@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process'
-import { readFile, unlink, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { readFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
@@ -12,68 +12,25 @@ import type {
   Screenshot
 } from '../../shared/types'
 import { pngSize } from './png'
-import {
-  actScript,
-  captureScript,
-  helperDll,
-  parseInput,
-  parseProbe,
-  parseRefusal,
-  probeScript,
-  type ProbeInfo
-} from '../windows/powershell'
+import { desktopElements, parseRawElements } from './elements'
+import { daemonScript, helperDll, inputFromHandshake, probeFromHandshake, type ProbeInfo } from '../windows/powershell'
 import { inputCall, type InputCall } from '../input'
+import { DesktopHelper } from '../helper'
 
 let shots = 0
+let scripts = 0
 
-interface ExecError extends Error {
-  code?: string | number
-  killed?: boolean
-  stderr?: string
-}
-
-/** Run one process to its end, with its stdout, and its stderr attached to a failure. */
-function runProcess(file: string, args: string[], timeout: number): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    execFile(
-      file,
-      args,
-      { timeout, windowsHide: true, encoding: 'utf8' },
-      (err, stdout, stderr) => {
-        if (err) {
-          const failed = err as ExecError
-          if (typeof stderr === 'string') failed.stderr = stderr
-          reject(failed)
-          return
-        }
-        resolve(stdout)
-      }
-    )
-  })
-}
-
-/** Read a failed process's reason in one line: what PowerShell wrote to stderr. */
+/** Read a failed helper's reason in one line. */
 function reason(err: unknown): string {
-  const e = err as ExecError | null
-  if (e && e.code === 'ENOENT') {
+  const message = err instanceof Error ? err.message : typeof err === 'string' ? err : String(err)
+  if (/ENOENT/.test(message) && /powershell/i.test(message)) {
     return 'powershell.exe was not found — the Windows executor runs through Windows PowerShell 5.1, which ships with Windows 10 and 11'
   }
-  if (e && e.killed === true) return 'PowerShell did not answer in time'
-  if (e && typeof e.stderr === 'string') {
-    const lines = e.stderr
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line !== '')
-    if (lines.length > 0) return (lines[0] ?? '').slice(0, 300)
-  }
-  if (err instanceof Error) {
-    const lines = err.message
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line !== '')
-    return (lines[0] ?? err.message).slice(0, 300)
-  }
-  return String(err)
+  const first = message
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')[0]
+  return (first ?? message).slice(0, 300)
 }
 
 /** How a step's note names the SendInput call it made. */
@@ -96,28 +53,74 @@ function describeCall(call: InputCall): string {
   }
 }
 
+/** The one input call a request makes, flattened for the PowerShell helper. */
+function inputParams(call: InputCall): { op: string; params: Record<string, unknown> } {
+  switch (call.kind) {
+    case 'move':
+      return { op: 'move', params: { x: call.x, y: call.y } }
+    case 'click':
+      return { op: 'click', params: { x: call.x, y: call.y, button: call.button, times: call.times } }
+    case 'drag':
+      return { op: 'drag', params: { x1: call.x1, y1: call.y1, x2: call.x2, y2: call.y2 } }
+    case 'scroll':
+      return { op: 'scroll', params: { x: call.x, y: call.y, dx: call.dx, dy: call.dy } }
+    case 'type':
+      return { op: 'type', params: { textB64: Buffer.from(call.text, 'utf8').toString('base64') } }
+    case 'key':
+      return { op: 'key', params: { mods: call.mods, key: call.key } }
+    case 'release':
+      return { op: 'release', params: {} }
+  }
+}
+
 /**
  * A Windows desktop: the whole virtual screen, in physical pixels.
  *
- * Capture is GDI's CopyFromScreen and input is SendInput, both called from
- * Windows PowerShell 5.1 — no extra tool has to be installed. Every process
- * is made per-monitor DPI aware first, so the frame, the screen bounds the
- * pointer is moved to and the model's coordinates share one space: the
- * virtual screen, in physical pixels, origin at its top-left corner.
- *
- * What it does not do, and says so in the capability report: there is no
- * element tree (the model works from pixels), SendInput reaches the desktop
- * of the signed-in session only (a UAC prompt or an elevated window ignores
- * it), and the virtual screen spans every monitor, so the frame does too.
+ * One long-lived PowerShell helper process does the work — capture through
+ * GDI's CopyFromScreen, input through SendInput, idle time through
+ * GetLastInputInfo and the element tree through UI Automation — instead of a
+ * fresh PowerShell process per action. The helper is per-monitor DPI aware, so
+ * the frame, the elements' rectangles and SendInput's coordinates share one
+ * space: the virtual screen, in physical pixels, origin at its top-left.
  */
 export class WindowsExecutor implements Executor {
   readonly id = 'windows'
   readonly label = 'Windows desktop'
 
   private frame = 0
-  private scripts = 0
+  private helper: DesktopHelper | null = null
+  private probe: ProbeInfo | null = null
+  private elementCache: { at: number; list: Element[] } | null = null
 
   constructor(private readonly platform: NodeJS.Platform = process.platform) {}
+
+  /** The PowerShell executable: Windows' fixed path when it exists, else PATH. */
+  private powershellExe(): string {
+    if (process.platform === 'win32') {
+      const root = process.env['SystemRoot'] ?? 'C:\\Windows'
+      const fixed = join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+      if (existsSync(fixed)) return fixed
+    }
+    return 'powershell.exe'
+  }
+
+  private ensureHelper(): DesktopHelper {
+    if (this.helper !== null) return this.helper
+    const path = join(tmpdir(), `harness-lab-ps-${process.pid}-${scripts++}.ps1`)
+    this.helper = new DesktopHelper({
+      command: this.powershellExe(),
+      args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path],
+      files: [{ path, content: daemonScript(helperDll()) }],
+      timeoutMs: 20_000,
+      startTimeoutMs: 60_000
+    })
+    return this.helper
+  }
+
+  stop(): void {
+    this.helper?.stop()
+    this.helper = null
+  }
 
   async capability(): Promise<ExecutorCapability> {
     const problems: string[] = []
@@ -140,10 +143,10 @@ export class WindowsExecutor implements Executor {
     let probeError: string | null = null
     if (onWindows) {
       try {
-        const out = await this.runScript(probeScript(helperDll()), 60_000)
-        probe = parseProbe(out)
-        input = parseInput(out)
-        if (probe === null) probeError = 'the probe printed no PROBE line'
+        const hello = await this.ensureHelper().start()
+        probe = probeFromHandshake(hello)
+        input = inputFromHandshake(hello)
+        if (probe === null) probeError = 'the helper printed no probe facts'
       } catch (err) {
         probeError = reason(err)
       }
@@ -164,6 +167,7 @@ export class WindowsExecutor implements Executor {
     }
 
     if (probe !== null) {
+      this.probe = probe
       checks.push({
         label: 'Session',
         ok: probe.session !== 0,
@@ -209,7 +213,7 @@ export class WindowsExecutor implements Executor {
         input === null
           ? probe === null
             ? 'not checked: PowerShell did not answer'
-            : 'the probe printed no INPUT line'
+            : 'the helper printed no input check'
           : input.ok
             ? 'found — SendInput (user32) answered; clicks, drags, the wheel and unicode text go through it — a UAC prompt or an elevated window ignores it'
             : `SendInput was refused: ${input.detail}`
@@ -228,7 +232,9 @@ export class WindowsExecutor implements Executor {
     }
   }
 
-  async reset(_taskId?: string): Promise<void> {}
+  async reset(_taskId?: string): Promise<void> {
+    this.elementCache = null
+  }
 
   async screenshot(): Promise<Screenshot> {
     const shot = await this.capture()
@@ -243,8 +249,34 @@ export class WindowsExecutor implements Executor {
   }
 
   async elements(): Promise<Element[]> {
-    // No accessible tree through this path: the model works from pixels.
-    return []
+    if (this.platform !== 'win32') return []
+    const cached = this.elementCache
+    if (cached !== null && Date.now() - cached.at < 250) return cached.list
+    try {
+      const res = await this.ensureHelper().request<{ elements?: unknown }>('elements', {}, 4_000)
+      const origin = this.probe?.origin ?? { x: 0, y: 0 }
+      const list = desktopElements(parseRawElements(res.elements), (raw) => ({
+        x: raw.x - origin.x,
+        y: raw.y - origin.y,
+        w: raw.w,
+        h: raw.h
+      }))
+      this.elementCache = { at: Date.now(), list }
+      return list
+    } catch {
+      this.elementCache = { at: Date.now(), list: [] }
+      return []
+    }
+  }
+
+  async idleMs(): Promise<number | null> {
+    if (this.platform !== 'win32') return null
+    try {
+      const res = await this.ensureHelper().request<{ idleMs?: unknown }>('idle', {}, 2_000)
+      return typeof res.idleMs === 'number' && Number.isFinite(res.idleMs) ? res.idleMs : null
+    } catch {
+      return null
+    }
   }
 
   async act(cmd: Command): Promise<ActResult> {
@@ -255,21 +287,53 @@ export class WindowsExecutor implements Executor {
     }
     if (cmd.verb === 'done') return { ok: true, note: `done: ${cmd.summary}`, frameId }
     if (cmd.verb === 'abort') return { ok: true, note: `aborted: ${cmd.reason}`, frameId }
+
     if (cmd.verb === 'find' || cmd.verb === 'press' || cmd.verb === 'focus') {
-      return {
-        ok: false,
-        note: 'this backend has no element tree; use coordinates from the screenshot instead',
-        frameId
+      const elements = await this.elements()
+      if (elements.length === 0) {
+        return {
+          ok: false,
+          note: 'this backend has no element tree; use coordinates from the screenshot instead',
+          frameId
+        }
       }
+      if (cmd.verb === 'find') {
+        const wanted = cmd.description.trim().toLowerCase()
+        const found = elements.find((el) => el.name.toLowerCase().includes(wanted))
+        return found
+          ? { ok: true, note: `found #${found.id} "${found.name}"`, frameId }
+          : { ok: false, note: `no control matching "${cmd.description}"`, frameId }
+      }
+      const wanted = cmd.target.toLowerCase()
+      const hit =
+        elements.find((el) => el.id === wanted) ??
+        elements.find((el) => el.name.toLowerCase().includes(wanted))
+      if (!hit) return { ok: false, note: `no element ${cmd.target}`, frameId }
+      const x = hit.rect.x + Math.round(hit.rect.w / 2)
+      const y = hit.rect.y + Math.round(hit.rect.h / 2)
+      const result = await this.sendInput({ kind: 'click', x, y, button: 'left', times: 1 })
+      return result.ok
+        ? {
+            ok: true,
+            note:
+              cmd.verb === 'focus'
+                ? `focused #${hit.id} "${hit.name}" at ${x} ${y}`
+                : `pressed #${hit.id} "${hit.name}" at ${x} ${y}`,
+            frameId
+          }
+        : { ok: false, note: result.note, frameId }
     }
 
     const call = inputCall(cmd)
-    if (call === null) return { ok: false, note: `no input for ${cmd.verb}`, frameId }
+    if (call === null) return { ok: true, note: `no desktop effect: ${cmd.verb}`, frameId }
+    return this.sendInput(call)
+  }
 
+  private async sendInput(call: InputCall): Promise<ActResult> {
+    const frameId = this.frame
+    const { op, params } = inputParams(call)
     try {
-      const out = await this.runScript(actScript(helperDll(), call), 20_000)
-      const refused = parseRefusal(out)
-      if (refused !== null) return { ok: false, note: refused, frameId }
+      await this.ensureHelper().request(op, params, 20_000)
       return { ok: true, note: describeCall(call), frameId }
     } catch (err) {
       return { ok: false, note: reason(err), frameId }
@@ -281,7 +345,7 @@ export class WindowsExecutor implements Executor {
   }
 
   async describe(): Promise<string> {
-    // No accessibility surface: the verifier must work from the screenshot.
+    // The element list feeds the agent's targets; the verifier still judges the frame.
     return ''
   }
 
@@ -289,11 +353,11 @@ export class WindowsExecutor implements Executor {
     return { noChangeClicks: 0, interrupts: 0 }
   }
 
-  /** One frame: the script writes a PNG, and the PNG header is the size it reports. */
+  /** One frame from the helper: it writes a PNG, and the PNG header is the size it reports. */
   private async capture(): Promise<{ buffer: Buffer; width: number; height: number }> {
     const path = join(tmpdir(), `harness-lab-win-${process.pid}-${shots++}.png`)
     try {
-      await this.runScript(captureScript(helperDll(), path), 20_000)
+      await this.ensureHelper().request('capture', { path }, 20_000)
       let buffer: Buffer
       try {
         buffer = await readFile(path)
@@ -303,37 +367,6 @@ export class WindowsExecutor implements Executor {
       const size = pngSize(buffer)
       if (size.width <= 0 || size.height <= 0) throw new Error('the capture file is not a PNG')
       return { buffer, width: size.width, height: size.height }
-    } finally {
-      await unlink(path).catch(() => undefined)
-    }
-  }
-
-  private async powershell(args: string[], timeout: number): Promise<string> {
-    try {
-      return await runProcess('powershell.exe', args, timeout)
-    } catch (err) {
-      // A PATH that lost WindowsPowerShell's folder: the shell is still at
-      // its fixed place under SystemRoot.
-      if ((err as ExecError | null)?.code !== 'ENOENT') throw err
-      const root = process.env['SystemRoot'] ?? 'C:\\Windows'
-      const exe = join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-      return await runProcess(exe, args, timeout)
-    }
-  }
-
-  /**
-   * Run one script from a temporary .ps1 file — passed with -File, so no
-   * shell, no quoting of the script and no command-line length limit. Each
-   * process is short-lived and the file is removed after it ends.
-   */
-  private async runScript(script: string, timeout: number): Promise<string> {
-    const path = join(tmpdir(), `harness-lab-ps-${process.pid}-${this.scripts++}.ps1`)
-    await writeFile(path, script, 'utf8')
-    try {
-      return await this.powershell(
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path],
-        timeout
-      )
     } finally {
       await unlink(path).catch(() => undefined)
     }

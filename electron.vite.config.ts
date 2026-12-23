@@ -33,7 +33,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(root, 'src/renderer/index.html'),
-          mission: resolve(root, 'src/renderer/mission.html')
+          mission: resolve(root, 'src/renderer/mission.html'),
+          overlay: resolve(root, 'src/renderer/overlay.html')
         }
       }
     }

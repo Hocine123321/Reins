@@ -208,6 +208,10 @@ export class LinuxX11Executor implements Executor {
 
       case 'abort':
         return { ok: true, note: `aborted: ${cmd.reason}`, frameId }
+
+      default:
+        // Annotations are drawn by the overlay, not on the X11 desktop.
+        return { ok: true, note: `no desktop effect: ${cmd.verb}`, frameId }
     }
   }
 
@@ -222,5 +226,19 @@ export class LinuxX11Executor implements Executor {
 
   async stats(): Promise<{ noChangeClicks: number; interrupts: number }> {
     return { noChangeClicks: 0, interrupts: 0 }
+  }
+
+  /**
+   * Milliseconds since the last X input event, when `xprintidle` is present.
+   * Null when it is not: the runtime then leaves the user's input alone.
+   */
+  async idleMs(): Promise<number | null> {
+    try {
+      const { stdout } = await run('xprintidle', [])
+      const ms = Number(stdout.trim())
+      return Number.isFinite(ms) && ms >= 0 ? ms : null
+    } catch {
+      return null
+    }
   }
 }

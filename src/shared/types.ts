@@ -8,7 +8,7 @@
 
 import type { Ledger } from './ledger'
 
-export type AppId = 'sheet' | 'mail' | 'files' | 'form' | 'settings'
+export type AppId = 'sheet' | 'mail' | 'files' | 'form' | 'settings' | 'desktop'
 
 export interface Rect {
   x: number
@@ -53,6 +53,25 @@ export type Command =
   | { verb: 'focus'; target: string }
   | { verb: 'done'; summary: string }
   | { verb: 'abort'; reason: string }
+  | { verb: 'point'; x: number; y: number }
+  | { verb: 'circle'; x: number; y: number; r: number }
+  | { verb: 'arrow'; x1: number; y1: number; x2: number; y2: number }
+  | { verb: 'label'; x: number; y: number; text: string }
+  | { verb: 'text'; text: string }
+  | { verb: 'clear' }
+
+/** An annotation the model draws on the overlay instead of acting on the machine. */
+export type Annotation = Extract<
+  Command,
+  { verb: 'point' | 'circle' | 'arrow' | 'label' | 'text' | 'clear' }
+>
+
+/** What the overlay window draws: the annotations so far, over a frame of this size. */
+export interface OverlayState {
+  annotations: Annotation[]
+  width: number
+  height: number
+}
 
 export interface Screenshot {
   /** `data:image/png;base64,…` — the same shape a DOM canvas produces. */
@@ -96,8 +115,16 @@ export interface Executor {
   describe(): Promise<string>
   /** Misclick counters, used for the report. */
   stats(): Promise<{ noChangeClicks: number; interrupts: number }>
+  /**
+   * Milliseconds since this machine last received mouse or keyboard input,
+   * when the surface can say — null or absent when it cannot. The runtime
+   * uses it to let the user's own input outrank the agent's.
+   */
+  idleMs?(): Promise<number | null>
   /** Advance virtual time so fixture-side effects (a moving button) can fire. */
   tick?(step: number): Promise<void>
+  /** Release the desktop helper process, when the executor keeps one alive. */
+  stop?(): void
 }
 
 export interface CapabilityCheck {
@@ -141,6 +168,8 @@ export interface StepRecord {
   ledger?: Ledger
   /** True when this step was a repair round after verification failed. */
   retried?: boolean
+  /** Ticks the change gate waited on an unchanged screen before this step's call. */
+  gateSkipped?: number
 }
 
 export interface RunResult {

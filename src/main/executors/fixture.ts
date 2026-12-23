@@ -154,6 +154,10 @@ export class FixtureExecutor implements Executor {
 
       case 'abort':
         return { ok: true, note: `aborted: ${cmd.reason}`, frameId }
+
+      default:
+        // Annotation verbs draw on the overlay, not on the fixture desktop.
+        return { ok: true, note: `no fixture effect: ${formatCommand(cmd)}`, frameId }
     }
   }
 

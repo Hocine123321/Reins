@@ -3,6 +3,7 @@ import type {
   Command,
   DesktopId,
   ExecutorCapability,
+  OverlayState,
   Screenshot,
   SubscriptionId,
   SubscriptionInfo
@@ -51,11 +52,13 @@ export interface HarnessBridge {
   subscriptionPlan: (id: SubscriptionId, goal: string) => Promise<string>
   missionList: () => Promise<MissionSummary[]>
   missionGet: (id: string) => Promise<Mission | null>
-  missionStart: (goal: string, choice: BrainChoice) => Promise<{ id: string }>
+  missionStart: (goal: string, choice: BrainChoice, guide?: boolean) => Promise<{ id: string }>
   missionStop: () => Promise<boolean>
   missionPause: () => Promise<boolean>
   missionConfirm: (ok: boolean) => Promise<boolean>
   onMissionEvent: (callback: (event: MissionEvent) => void) => () => void
+  /** The overlay's annotations while a Guide mission draws them. */
+  onOverlayState: (callback: (state: OverlayState) => void) => () => void
   /** The desktop this machine has — where the first-run screen starts. */
   nativeDesktop: () => Promise<DesktopId>
   /** The update check, against the rolling release's notes. */

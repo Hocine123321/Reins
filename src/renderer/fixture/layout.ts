@@ -14,7 +14,8 @@ export const APP_TITLE: Record<AppId, string> = {
   mail: 'Mail',
   files: 'Files',
   form: 'Expense Form',
-  settings: 'Settings'
+  settings: 'Settings',
+  desktop: 'Desktop'
 }
 
 export const DOCK_ITEM = { h: 52, gap: 6, first: 52 } as const

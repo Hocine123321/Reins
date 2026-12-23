@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -112,6 +112,44 @@ describe('a mission', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('saves the mission without its pixels, keeping the summary and the actions', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'harness-lab-missions-'))
+    try {
+      const priced = {
+        worker: 'anthropic/claude-sonnet-5.5',
+        verifier: 'google/gemini-4-carbon',
+        decider: 'deepseek/deepseek-flash'
+      }
+      const mission = createMission('save the report as report.md', priced)
+      const done = await runMission({
+        mission,
+        executor: executor(),
+        provider: providerWith('PASS goal :: the file panel shows report.md'),
+        models: priced,
+        maxSteps: 1
+      })
+
+      // In memory the frames are kept for replay within the session.
+      expect(done.steps[0]?.frame).toMatch(/^data:image\//)
+      expect(done.screenSummary).toBeTruthy()
+      expect(done.cost).toBeGreaterThan(0)
+
+      const path = await saveMission(done, dir)
+      const text = await readFile(path, 'utf8')
+      expect(text).not.toContain('data:image')
+      const loaded = await loadMission(done.id, dir)
+      expect(loaded?.goal).toBe(done.goal)
+      expect(loaded?.status).toBe(done.status)
+      expect(loaded?.ledger.goal).toBe(done.ledger.goal)
+      expect(loaded?.steps[0]?.commands).toEqual(done.steps[0]?.commands)
+      expect(loaded?.steps[0]?.frame).toBeUndefined()
+      expect(loaded?.verifierFrame).toBeUndefined()
+      expect(loaded?.screenSummary).toBe(done.screenSummary)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
 
   it('keeps the routing on the mission and names the providers that answered after a failover', async () => {
     const first: Provider = {

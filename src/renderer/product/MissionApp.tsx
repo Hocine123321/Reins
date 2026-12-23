@@ -30,7 +30,12 @@ export function MissionApp(): React.ReactElement {
   const [availableModels, setAvailableModels] = useState<string[]>([])
   const [running, setRunning] = useState(false)
   const [paused, setPaused] = useState(false)
-  const [confirming, setConfirming] = useState<string | null>(null)
+  const [guide, setGuide] = useState(false)
+  const [confirming, setConfirming] = useState<{
+    question: string
+    deadline: number
+  } | null>(null)
+  const [tick, setTick] = useState(0)
   const [screen, setScreen] = useState('')
   const [ledger, setLedger] = useState<Ledger | null>(null)
   const [steps, setSteps] = useState<StepRecord[]>([])
@@ -79,20 +84,40 @@ export function MissionApp(): React.ReactElement {
     return window.harnessLab.onMissionEvent((event: MissionEvent) => {
       if (event.type === 'step') setSteps((prev) => [...prev, event.step])
       else if (event.type === 'shot') setScreen(event.dataUrl)
-      else if (event.type === 'confirm') setConfirming(event.question)
-      else if (event.type === 'ledger') setLedger(event.ledger)
+      else if (event.type === 'confirm') {
+        // A short review pause: the card counts down and the action goes ahead
+        // when it reaches zero unless the user cancels or accepts first.
+        const seconds = event.seconds ?? 5
+        setConfirming({ question: event.question, deadline: Date.now() + seconds * 1000 })
+        setTick(0)
+      } else if (event.type === 'ledger') setLedger(event.ledger)
       else if (event.type === 'done') {
         setMission(event.mission)
         setRunning(false)
         setPaused(false)
+        setConfirming(null)
         void refreshHistory()
       } else if (event.type === 'error') {
         setError(event.message)
         setRunning(false)
         setPaused(false)
+        setConfirming(null)
       }
     })
   }, [refreshHistory])
+
+  useEffect(() => {
+    if (confirming === null) return
+    const timer = setInterval(() => setTick((n) => n + 1), 250)
+    return () => clearInterval(timer)
+  }, [confirming])
+
+  useEffect(() => {
+    if (confirming === null) return
+    if (Date.now() >= confirming.deadline) {
+      setConfirming(null)
+    }
+  }, [confirming, tick])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -111,13 +136,13 @@ export function MissionApp(): React.ReactElement {
     setMission(null)
     setScreen('')
     try {
-      await window.harnessLab.missionStart(goal, choice)
+      await window.harnessLab.missionStart(goal, choice, guide)
       setRunning(true)
       setPaused(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
-  }, [goal, choice])
+  }, [goal, choice, guide])
 
   const setEngine = useCallback((value: 'mock' | 'openrouter' | 'local') => {
     if (value === 'mock') return
@@ -175,8 +200,11 @@ export function MissionApp(): React.ReactElement {
         {confirming !== null && (
           <div className="card">
             <div className="row">
-              <span className="pill warn">confirm</span>
-              <span>{confirming}</span>
+              <span className="pill warn">review</span>
+              <span>{confirming.question}</span>
+              <span className="mono">
+                {Math.max(0, Math.ceil((confirming.deadline - Date.now()) / 1000))}s
+              </span>
             </div>
             <div className="row" style={{ marginTop: 10 }}>
               <button
@@ -186,7 +214,7 @@ export function MissionApp(): React.ReactElement {
                   setConfirming(null)
                 }}
               >
-                Confirm
+                Now
               </button>
               <button
                 className="ghost"
@@ -195,9 +223,12 @@ export function MissionApp(): React.ReactElement {
                   setConfirming(null)
                 }}
               >
-                Skip it
+                Cancel
               </button>
             </div>
+            <p className="muted" style={{ marginBottom: 0 }}>
+              It goes ahead when the countdown ends unless you cancel.
+            </p>
           </div>
         )}
 
@@ -231,7 +262,28 @@ export function MissionApp(): React.ReactElement {
             >
               {paused ? 'Resume' : 'Pause'}
             </button>
+            <button
+              className={guide ? 'ghost' : 'primary'}
+              disabled={running}
+              onClick={() => setGuide(false)}
+              title="The mission clicks and types on the desktop"
+            >
+              Act
+            </button>
+            <button
+              className={guide ? 'primary' : 'ghost'}
+              disabled={running}
+              onClick={() => setGuide(true)}
+              title="The mission only points and labels on the overlay — it never clicks"
+            >
+              Guide
+            </button>
           </div>
+          <p className="muted" style={{ marginBottom: 0 }}>
+            {guide
+              ? 'Guide mode: the mission draws on the overlay and never clicks or types.'
+              : 'Act mode: the mission works the desktop itself.'}
+          </p>
           {problem !== null && (
             <p className="muted" style={{ marginBottom: 0 }}>
               {problem}
@@ -287,6 +339,19 @@ export function MissionApp(): React.ReactElement {
                 <div className="note">
                   A call failed over mid-mission: {mission.answeredBy.join(' → ')}. The ledger was kept.
                 </div>
+              )}
+              {mission.cost !== undefined && (
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  Cost: <span className="mono">${mission.cost.toFixed(4)}</span>
+                </p>
+              )}
+              {mission.screenSummary && (
+                <>
+                  <p className="muted" style={{ marginBottom: 4 }}>
+                    What was on screen (saved instead of frames):
+                  </p>
+                  <pre className="log">{mission.screenSummary}</pre>
+                </>
               )}
             </div>
           </>

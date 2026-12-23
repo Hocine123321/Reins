@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { readFile, unlink, writeFile } from 'node:fs/promises'
+import { readFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
@@ -12,66 +12,34 @@ import type {
   Screenshot
 } from '../../shared/types'
 import { pngSize } from './png'
+import { desktopElements, parseRawElements } from './elements'
 import { inputCall, type InputCall } from '../input'
+import { DesktopHelper } from '../helper'
 import {
+  daemonScript,
   isMouse,
-  keyScript,
   macKey,
   modFlags,
-  mouseScript,
   parseMacProbe,
-  probeScript,
-  releaseScript,
-  typeScript,
   type MacProbe,
   type MousePlan
 } from '../macos/jxa'
 
 let shots = 0
-
-interface ExecError extends Error {
-  code?: string | number
-  killed?: boolean
-  stderr?: string
-}
-
-/** Run one tool to its end, with its stdout, and its stderr attached to a failure. */
-function runTool(file: string, args: string[], timeout: number): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    execFile(file, args, { timeout, encoding: 'utf8' }, (err, stdout, stderr) => {
-      if (err) {
-        const failed = err as ExecError
-        if (typeof stderr === 'string') failed.stderr = stderr
-        reject(failed)
-        return
-      }
-      resolve(stdout)
-    })
-  })
-}
+let scripts = 0
 
 /** Read a failed tool's reason in one line: what it wrote to stderr, or why it did not start. */
 function reason(err: unknown, tool: string): string {
-  const e = err as ExecError | null
-  if (e && e.code === 'ENOENT') {
+  const message = err instanceof Error ? err.message : typeof err === 'string' ? err : String(err)
+  if (/ENOENT/.test(message)) {
     return `${tool} was not found — macOS ships it as /usr/bin/${tool}`
   }
-  if (e && e.killed === true) return `${tool} did not answer in time`
-  if (e && typeof e.stderr === 'string') {
-    const lines = e.stderr
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line !== '')
-    if (lines.length > 0) return (lines[0] ?? '').slice(0, 300)
-  }
-  if (err instanceof Error) {
-    const lines = err.message
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line !== '')
-    return (lines[0] ?? err.message).slice(0, 300)
-  }
-  return String(err)
+  if (/did not answer in time/.test(message)) return `${tool} did not answer in time`
+  const first = message
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')[0]
+  return (first ?? message).slice(0, 300)
 }
 
 /** How a step's note names a mouse call, in the points it was posted at. */
@@ -95,34 +63,59 @@ function describeChord(mods: string, key: string): string {
   return `${names.join('+')}+${key}`
 }
 
+/** The request a mouse plan makes to the helper, in points. */
+function mouseParams(plan: MousePlan): Record<string, unknown> {
+  if (plan.kind === 'move') return { kind: 'move', x: plan.x, y: plan.y }
+  if (plan.kind === 'click') {
+    return { kind: 'click', x: plan.x, y: plan.y, button: plan.button, times: plan.times }
+  }
+  if (plan.kind === 'drag') {
+    return { kind: 'drag', x1: plan.x1, y1: plan.y1, x2: plan.x2, y2: plan.y2 }
+  }
+  return { kind: 'scroll', x: plan.x, y: plan.y, dx: plan.dx, dy: plan.dy }
+}
+
 /**
  * A macOS desktop: the main display, its frame in pixels and CGEvent in points.
  *
  * Capture is the system's `screencapture` tool and input is Quartz `CGEvent`
- * through `osascript`'s JXA bridge — both ship with macOS. The frame is the
- * main display in pixels (twice the points on a Retina display); the model's
- * coordinates are image pixels, and each one is divided by the measured scale
- * between the frame and the display's bounds before a click is posted, so a
- * click lands where the model saw the control. Typed text goes through System
- * Events, which follows the keyboard layout.
- *
- * What it does not do, and says so in the capability report: there is no
- * element tree (the model works from pixels), it captures the main display
- * only, and the app that runs osascript — Harness Lab, or the terminal in the
- * console — needs Accessibility (for CGEvent) and Screen Recording (for
- * screencapture) granted in System Settings; the first keystroke may also ask
- * to control System Events.
+ * through one long-lived osascript (JXA) helper, so a click does not pay for a
+ * new osascript process. The frame is the main display in pixels (twice the
+ * points on a Retina display); the model's coordinates are image pixels, and
+ * each one is divided by the measured scale between the frame and the display's
+ * bounds before a click is posted, so a click lands where the model saw the
+ * control. Typed text goes through System Events, which follows the keyboard
+ * layout. The element list comes from the frontmost app's AX tree.
  */
 export class MacExecutor implements Executor {
   readonly id = 'macos'
   readonly label = 'macOS desktop'
 
   private frame = 0
-  private scripts = 0
+  private helper: DesktopHelper | null = null
   private screen: MacProbe | null = null
   private lastFrame: { width: number; height: number } | null = null
+  private elementCache: { at: number; list: Element[] } | null = null
 
   constructor(private readonly platform: NodeJS.Platform = process.platform) {}
+
+  private ensureHelper(): DesktopHelper {
+    if (this.helper !== null) return this.helper
+    const path = join(tmpdir(), `harness-lab-jxa-${process.pid}-${scripts++}.js`)
+    this.helper = new DesktopHelper({
+      command: 'osascript',
+      args: ['-l', 'JavaScript', path],
+      files: [{ path, content: daemonScript() }],
+      timeoutMs: 20_000,
+      startTimeoutMs: 30_000
+    })
+    return this.helper
+  }
+
+  stop(): void {
+    this.helper?.stop()
+    this.helper = null
+  }
 
   async capability(): Promise<ExecutorCapability> {
     const problems: string[] = []
@@ -140,8 +133,8 @@ export class MacExecutor implements Executor {
     let probeError: string | null = null
     if (onMac) {
       try {
-        const out = await this.osascript(probeScript(), 30_000)
-        probe = parseMacProbe(out)
+        const hello = await this.ensureHelper().start()
+        probe = parseMacProbe(JSON.stringify(hello))
         if (probe === null) probeError = 'the probe printed no readable JSON'
       } catch (err) {
         probeError = reason(err, 'osascript')
@@ -239,7 +232,9 @@ export class MacExecutor implements Executor {
     }
   }
 
-  async reset(_taskId?: string): Promise<void> {}
+  async reset(_taskId?: string): Promise<void> {
+    this.elementCache = null
+  }
 
   async screenshot(): Promise<Screenshot> {
     const shot = await this.capture()
@@ -255,8 +250,38 @@ export class MacExecutor implements Executor {
   }
 
   async elements(): Promise<Element[]> {
-    // No accessible tree through this path: the model works from pixels.
-    return []
+    if (this.platform !== 'darwin') return []
+    const cached = this.elementCache
+    if (cached !== null && Date.now() - cached.at < 250) return cached.list
+    try {
+      const screen = await this.ensureScreen()
+      const res = await this.ensureHelper().request<{ elements?: unknown }>('elements', {}, 6_000)
+      const imageW = this.lastFrame?.width ?? screen.pixels.w
+      const imageH = this.lastFrame?.height ?? screen.pixels.h
+      const scaleX = screen.bounds.w > 0 && imageW > 0 ? imageW / screen.bounds.w : 1
+      const scaleY = screen.bounds.h > 0 && imageH > 0 ? imageH / screen.bounds.h : 1
+      const list = desktopElements(parseRawElements(res.elements), (raw) => ({
+        x: (raw.x - screen.bounds.x) * scaleX,
+        y: (raw.y - screen.bounds.y) * scaleY,
+        w: raw.w * scaleX,
+        h: raw.h * scaleY
+      }))
+      this.elementCache = { at: Date.now(), list }
+      return list
+    } catch {
+      this.elementCache = { at: Date.now(), list: [] }
+      return []
+    }
+  }
+
+  async idleMs(): Promise<number | null> {
+    if (this.platform !== 'darwin') return null
+    try {
+      const res = await this.ensureHelper().request<{ idleMs?: unknown }>('idle', {}, 2_000)
+      return typeof res.idleMs === 'number' && res.idleMs >= 0 ? res.idleMs : null
+    } catch {
+      return null
+    }
   }
 
   async act(cmd: Command): Promise<ActResult> {
@@ -267,38 +292,71 @@ export class MacExecutor implements Executor {
     }
     if (cmd.verb === 'done') return { ok: true, note: `done: ${cmd.summary}`, frameId }
     if (cmd.verb === 'abort') return { ok: true, note: `aborted: ${cmd.reason}`, frameId }
+
     if (cmd.verb === 'find' || cmd.verb === 'press' || cmd.verb === 'focus') {
-      return {
-        ok: false,
-        note: 'this backend has no element tree; use coordinates from the screenshot instead',
-        frameId
+      const elements = await this.elements()
+      if (elements.length === 0) {
+        return {
+          ok: false,
+          note: 'this backend has no element tree; use coordinates from the screenshot instead',
+          frameId
+        }
       }
+      if (cmd.verb === 'find') {
+        const wanted = cmd.description.trim().toLowerCase()
+        const found = elements.find((el) => el.name.toLowerCase().includes(wanted))
+        return found
+          ? { ok: true, note: `found #${found.id} "${found.name}"`, frameId }
+          : { ok: false, note: `no control matching "${cmd.description}"`, frameId }
+      }
+      const wanted = cmd.target.toLowerCase()
+      const hit =
+        elements.find((el) => el.id === wanted) ??
+        elements.find((el) => el.name.toLowerCase().includes(wanted))
+      if (!hit) return { ok: false, note: `no element ${cmd.target}`, frameId }
+      const cx = hit.rect.x + Math.round(hit.rect.w / 2)
+      const cy = hit.rect.y + Math.round(hit.rect.h / 2)
+      const result = await this.sendInput({ kind: 'click', x: cx, y: cy, button: 'left', times: 1 })
+      return result.ok
+        ? {
+            ok: true,
+            note:
+              cmd.verb === 'focus'
+                ? `focused #${hit.id} "${hit.name}" at ${cx} ${cy}`
+                : `pressed #${hit.id} "${hit.name}" at ${cx} ${cy}`,
+            frameId
+          }
+        : { ok: false, note: result.note, frameId }
     }
 
     const call = inputCall(cmd)
-    if (call === null) return { ok: false, note: `no input for ${cmd.verb}`, frameId }
+    if (call === null) return { ok: true, note: `no desktop effect: ${cmd.verb}`, frameId }
+    return this.sendInput(call)
+  }
 
+  private async sendInput(call: InputCall): Promise<ActResult> {
+    const frameId = this.frame
     try {
       if (call.kind === 'type') {
-        await this.osascript(typeScript(call.text), 30_000)
+        await this.ensureHelper().request('type', { text: call.text }, 30_000)
         return { ok: true, note: `System Events keystroke "${call.text}"`, frameId }
       }
       if (call.kind === 'key') {
         const code = macKey(call.key)
         if (code === null) return { ok: false, note: `no macOS key for "${call.key}"`, frameId }
         const flags = modFlags(call.mods)
-        await this.osascript(keyScript(code, flags), 20_000)
+        await this.ensureHelper().request('key', { code, flags }, 20_000)
         return { ok: true, note: `CGEvent key ${describeChord(call.mods, call.key)}`, frameId }
       }
       if (call.kind === 'release') {
-        await this.osascript(releaseScript(), 20_000)
+        await this.ensureHelper().request('release', {}, 20_000)
         return { ok: true, note: 'CGEvent release: modifiers and mouse buttons up', frameId }
       }
 
       // A mouse call: the frame is in pixels, CGEvent is in points.
       const screen = await this.ensureScreen()
       const plan = this.mousePlan(call, screen)
-      await this.osascript(mouseScript(plan), 20_000)
+      await this.ensureHelper().request('mouse', mouseParams(plan), 20_000)
       return { ok: true, note: describeMouse(plan), frameId }
     } catch (err) {
       return { ok: false, note: reason(err, 'osascript'), frameId }
@@ -310,7 +368,7 @@ export class MacExecutor implements Executor {
   }
 
   async describe(): Promise<string> {
-    // No accessibility surface: the verifier must work from the screenshot.
+    // The element list feeds the agent's targets; the verifier still judges the frame.
     return ''
   }
 
@@ -321,7 +379,8 @@ export class MacExecutor implements Executor {
   /** The screen geometry, probed once if the capability check has not run yet. */
   private async ensureScreen(): Promise<MacProbe> {
     if (this.screen) return this.screen
-    const probe = parseMacProbe(await this.osascript(probeScript(), 30_000))
+    const hello = await this.ensureHelper().start()
+    const probe = parseMacProbe(JSON.stringify(hello))
     if (probe === null) throw new Error('the macOS probe printed no readable JSON')
     this.screen = probe
     return probe
@@ -360,17 +419,6 @@ export class MacExecutor implements Executor {
     throw new Error('not a mouse call')
   }
 
-  /** One JXA script, written to a temporary .js file and run by osascript. */
-  private async osascript(script: string, timeout: number): Promise<string> {
-    const path = join(tmpdir(), `harness-lab-jxa-${process.pid}-${this.scripts++}.js`)
-    await writeFile(path, script, 'utf8')
-    try {
-      return await runTool('osascript', ['-l', 'JavaScript', path], timeout)
-    } finally {
-      await unlink(path).catch(() => undefined)
-    }
-  }
-
   /** One frame: screencapture writes a PNG of the main display, and the PNG header is its size. */
   private async capture(): Promise<{ buffer: Buffer; width: number; height: number }> {
     const path = join(tmpdir(), `harness-lab-mac-${process.pid}-${shots++}.png`)
@@ -389,4 +437,25 @@ export class MacExecutor implements Executor {
       await unlink(path).catch(() => undefined)
     }
   }
+}
+
+interface ExecError extends Error {
+  code?: string | number
+  killed?: boolean
+  stderr?: string
+}
+
+/** Run one tool to its end, with its stdout, and its stderr attached to a failure. */
+function runTool(file: string, args: string[], timeout: number): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    execFile(file, args, { timeout, encoding: 'utf8' }, (err, stdout, stderr) => {
+      if (err) {
+        const failed = err as ExecError
+        if (typeof stderr === 'string') failed.stderr = stderr
+        reject(failed)
+        return
+      }
+      resolve(stdout)
+    })
+  })
 }

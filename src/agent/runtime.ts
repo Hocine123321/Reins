@@ -1,8 +1,9 @@
-import { LineStream } from '../shared/dsl'
+import { LineStream, isAnnotation } from '../shared/dsl'
 import { buildBands, prefixSurvived, renderPrompt, type PromptBands, type TrajectoryStep } from '../shared/bands'
 import { applyMutation, createLedger, ledgerComplete, type Ledger } from '../shared/ledger'
 import type {
   ActResult,
+  Annotation,
   Command,
   Executor,
   PlanReport,
@@ -63,7 +64,30 @@ export interface RunOptions {
    * confirmed; a declined command is recorded as `not confirmed` and skipped.
    */
   confirm?: (question: string) => Promise<boolean>
+  /** True when the mission only annotates the screen: it never clicks or types. */
+  guide?: boolean
+  /** Called for every annotation command in guide mode, so the overlay can draw it. */
+  onAnnotate?: (cmd: Annotation) => void
+  /**
+   * The change gate: before each model call the frame is captured cheaply and
+   * compared with the last one; while it is unchanged the gate waits, bounded,
+   * for the screen to change. Skips are counted on the step record.
+   */
+  changeGate?: { waitMs?: number; pollMs?: number }
+  /**
+   * Milliseconds of quiet after the user's own input before the agent acts
+   * again. The user's input outranks the agent's. Absent means 400 ms; 0 turns
+   * it off.
+   */
+  quietMs?: number
 }
+
+const GUIDE_HINT =
+  'GUIDE MODE: do not click or type. Emit annotation commands only — point X Y, circle X Y R, ' +
+  'arrow X1 Y1 X2 Y2, label X Y "text", text "words", clear — to show the user what to do. ' +
+  'End with done "summary".'
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)))
 
 const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, cached: 0 })
 
@@ -89,10 +113,61 @@ const addUsage = (a: TokenUsage, b: TokenUsage): TokenUsage => ({
 export async function runTask(opts: RunOptions): Promise<RunResult> {
   const { task, executor, provider, models, mode } = opts
   const maxSteps = opts.maxSteps ?? 40
+  const guide = opts.guide === true
   const startedAt = Date.now()
+  // The fixture desktop applies its state synchronously, so waiting for pixels
+  // to change there only costs time; a real desktop settles after an action.
+  const gateWaitMs = opts.changeGate?.waitMs ?? (executor.id === 'fixture' ? 0 : 1200)
+  const gatePollMs = opts.changeGate?.pollMs ?? 150
+  const quietMs = opts.quietMs ?? 400
 
   await executor.reset(task.id)
   provider.reset?.()
+
+  // The timestamp of the agent's own last action. The executor's idle counter
+  // includes that action, so an input newer than it is the user's, not ours.
+  let lastAgentActAt = 0
+  let releasedForStop = false
+
+  const idleFn = typeof executor.idleMs === 'function' ? executor.idleMs.bind(executor) : null
+
+  /**
+   * Wait until the machine has been quiet for `quietMs` when the latest input
+   * was the user's. Bounded so a busy machine cannot hold a mission forever.
+   */
+  const settleAfterUserInput = async (): Promise<void> => {
+    if (quietMs <= 0 || guide || idleFn === null) return
+    let budget = Math.max(2000, quietMs * 12)
+    while (budget > 0 && !opts.shouldStop?.()) {
+      const now = Date.now()
+      let idle: number | null
+      try {
+        idle = await idleFn()
+      } catch {
+        return
+      }
+      if (idle === null || !Number.isFinite(idle)) return
+      const inputAt = now - idle
+      const fromUser = lastAgentActAt === 0 ? idle < quietMs : inputAt > lastAgentActAt + 80
+      if (!fromUser) return
+      if (idle >= quietMs) return
+      const wait = Math.min(50, Math.max(10, quietMs - idle))
+      await sleep(wait)
+      budget -= wait
+    }
+  }
+
+  /** Let go of every held key and button once, as soon as a stop is seen. */
+  const releaseHeld = async (record?: (result: ActResult) => void): Promise<void> => {
+    if (releasedForStop || guide) return
+    releasedForStop = true
+    try {
+      const result = await executor.act({ verb: 'release' })
+      record?.(result)
+    } catch {
+      // Releasing is best effort; the stop still stands.
+    }
+  }
 
   let ledger = createLedger(task.goal)
   for (const c of task.constraints) {
@@ -168,6 +243,8 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   let hint = ''
   let finished = false
   let claimedSummary = ''
+  // The frame the last step ended on; the gate compares the next capture with it.
+  let lastSeen: string | null = null
 
   for (let index = 0; index < maxSteps && !finished && !opts.shouldStop?.(); index += 1) {
     // A paused run waits here, between steps, and spends nothing while it waits.
@@ -176,7 +253,27 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     }
     if (opts.shouldStop?.()) break
 
-    const shot = await executor.screenshot()
+    await settleAfterUserInput()
+
+    // The change gate: a frame that has not changed since the last step is not
+    // worth a model call yet. Poll, bounded, until it changes — the skipped
+    // ticks are counted so the gate's work is visible on the step record.
+    let gateSkipped = 0
+    let shot = await executor.screenshot()
+    if (index > 0 && lastSeen !== null && gateWaitMs > 0 && !guide) {
+      const deadline = Date.now() + gateWaitMs
+      while (
+        shot.dataUrl === lastSeen &&
+        Date.now() < deadline &&
+        !opts.shouldStop?.() &&
+        !opts.shouldPause?.()
+      ) {
+        await sleep(Math.min(gatePollMs, Math.max(1, deadline - Date.now())))
+        gateSkipped += 1
+        shot = await executor.screenshot()
+      }
+    }
+    lastSeen = shot.dataUrl
     opts.onShot?.(shot)
     const elements = await executor.elements()
     const now = Date.now()
@@ -188,7 +285,14 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
 
     const previous = previousBands
     const bands = buildBands(
-      { ledger, trajectory, elements, hint, now, ...(frame ? { frame } : {}) },
+      {
+        ledger,
+        trajectory,
+        elements,
+        hint: hint === '' && guide ? GUIDE_HINT : hint,
+        now,
+        ...(frame ? { frame } : {})
+      },
       previous
     )
     previousBands = bands
@@ -203,6 +307,47 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
 
     const execute = async (cmd: Command): Promise<void> => {
       if (stop) return
+      // Esc, or a stop from the window, is honoured between the commands of a
+      // frame — not only between frames — and whatever key the agent was
+      // holding is let go at once.
+      if (opts.shouldStop?.()) {
+        stop = true
+        await releaseHeld((result) => executed.push(result))
+        return
+      }
+
+      if (guide) {
+        commands.push(formatForRecord(cmd))
+        if (isAnnotation(cmd)) {
+          try {
+            opts.onAnnotate?.(cmd)
+          } catch {
+            // A drawing failure must not end the guidance.
+          }
+          executed.push({ ok: true, note: `overlay: ${formatForRecord(cmd)}`, frameId: shot.frameId })
+        } else if (cmd.verb === 'done') {
+          executed.push({ ok: true, note: `done: ${cmd.summary}`, frameId: shot.frameId })
+          claimedSummary = cmd.summary
+          finished = true
+          stop = true
+        } else if (cmd.verb === 'abort') {
+          executed.push({ ok: true, note: `aborted: ${cmd.reason}`, frameId: shot.frameId })
+          claimedSummary = `aborted: ${cmd.reason}`
+          finished = true
+          stop = true
+        } else if (cmd.verb === 'wait') {
+          executed.push({ ok: true, note: `waited ${cmd.ms}ms`, frameId: shot.frameId })
+        } else {
+          executed.push({
+            ok: false,
+            note: `guide mode: ${cmd.verb} was recorded, not acted on the machine`,
+            frameId: shot.frameId
+          })
+        }
+        if (firstActionAt === 0) firstActionAt = Date.now()
+        return
+      }
+
       if (opts.confirm) {
         const question = confirmReason(cmd)
         if (question !== null) {
@@ -214,7 +359,14 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
           }
         }
       }
+      await settleAfterUserInput()
+      if (opts.shouldStop?.()) {
+        stop = true
+        await releaseHeld((result) => executed.push(result))
+        return
+      }
       const result = await executor.act(cmd)
+      if (cmd.verb !== 'wait' && cmd.verb !== 'done' && cmd.verb !== 'abort') lastAgentActAt = Date.now()
       executed.push(result)
       commands.push(formatForRecord(cmd))
       if (firstActionAt === 0) firstActionAt = Date.now()
@@ -261,8 +413,9 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     // one more ask, not a loop. A second failure is left to the verifier and
     // the decider rather than repeating the same click.
     let retried = false
-    if (!finished && commands.length > 0) {
+    if (!finished && commands.length > 0 && !guide) {
       const after = await executor.screenshot()
+      lastSeen = after.dataUrl
       opts.onShot?.(after)
       if (after.dataUrl === shot.dataUrl) {
         retried = true
@@ -315,7 +468,8 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       usage: stepUsage,
       prefixStable: prefixSurvived(previous, bands),
       prefixHash: bands.prefixHash,
-      ...(retried ? { retried: true } : {})
+      ...(retried ? { retried: true } : {}),
+      ...(gateSkipped > 0 ? { gateSkipped } : {})
     }
     steps.push(record)
     opts.onStep?.(record)
@@ -345,6 +499,9 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     }
   }
 
+  // A stop seen between steps also lets go of anything the agent still holds.
+  if (opts.shouldStop?.()) await releaseHeld()
+
   // ---- verification and repair (harness only) ----
   let verifierRejected = false
   let verifierEvidence: string[] = []
@@ -352,7 +509,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   let verifierFrame: string | undefined
   const stopped = opts.shouldStop?.() === true
 
-  if (mode === 'harness' && provider.id !== 'mock' && !budgetExceeded && !stopped) {
+  if (mode === 'harness' && provider.id !== 'mock' && !budgetExceeded && !stopped && !guide) {
     for (let round = 0; round < 2; round += 1) {
       // The fixture's description describes the screen; a real desktop has
       // none, so the final frame itself is what the verifier judges from.
@@ -466,7 +623,9 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       ? [`the run stopped: its budget of $${(opts.budget ?? 0).toFixed(2)} was spent ($${cost.toFixed(2)})`]
       : stopped
         ? ['the run was stopped by the user before verification']
-        : ['mock provider: verification not exercised (no judgement available)']
+        : guide
+          ? ['guide mode: the mission only annotates the screen — nothing was acted on, so there is nothing to verify']
+          : ['mock provider: verification not exercised (no judgement available)']
   }
 
   // The ledger as it stands at the end — after verification and repair, not
@@ -520,6 +679,18 @@ function formatForRecord(cmd: Command): string {
       return `done "${cmd.summary}"`
     case 'abort':
       return `abort "${cmd.reason}"`
+    case 'point':
+      return `point ${cmd.x} ${cmd.y}`
+    case 'circle':
+      return `circle ${cmd.x} ${cmd.y} ${cmd.r}`
+    case 'arrow':
+      return `arrow ${cmd.x1} ${cmd.y1} ${cmd.x2} ${cmd.y2}`
+    case 'label':
+      return `label ${cmd.x} ${cmd.y} "${cmd.text}"`
+    case 'text':
+      return `text "${cmd.text}"`
+    case 'clear':
+      return 'clear'
     default:
       return cmd.verb
   }

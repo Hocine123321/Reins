@@ -4,6 +4,7 @@ import type {
   Command,
   DesktopId,
   ExecutorCapability,
+  OverlayState,
   Screenshot,
   SubscriptionId,
   SubscriptionInfo
@@ -58,8 +59,8 @@ const api = {
     ipcRenderer.invoke('subscription:plan', id, goal),
   missionList: (): Promise<MissionSummary[]> => ipcRenderer.invoke('mission:list'),
   missionGet: (id: string): Promise<Mission | null> => ipcRenderer.invoke('mission:get', id),
-  missionStart: (goal: string, choice: BrainChoice): Promise<{ id: string }> =>
-    ipcRenderer.invoke('mission:start', goal, choice),
+  missionStart: (goal: string, choice: BrainChoice, guide?: boolean): Promise<{ id: string }> =>
+    ipcRenderer.invoke('mission:start', goal, choice, guide === true),
   missionStop: (): Promise<boolean> => ipcRenderer.invoke('mission:stop'),
   missionPause: (): Promise<boolean> => ipcRenderer.invoke('mission:pause'),
   missionConfirm: (ok: boolean): Promise<boolean> => ipcRenderer.invoke('mission:confirm', ok),
@@ -68,6 +69,13 @@ const api = {
     ipcRenderer.on('mission:event', listener)
     return () => {
       ipcRenderer.removeListener('mission:event', listener)
+    }
+  },
+  onOverlayState: (callback: (state: OverlayState) => void): (() => void) => {
+    const listener = (_event: unknown, data: OverlayState): void => callback(data)
+    ipcRenderer.on('overlay:state', listener)
+    return () => {
+      ipcRenderer.removeListener('overlay:state', listener)
     }
   },
   setKey: (value: string): Promise<boolean> => ipcRenderer.invoke('key:set', value),

@@ -16,6 +16,7 @@
     "test": "vitest run",
     "score": "tsx scripts/score.ts",
     "mission": "tsx scripts/mission.ts",
+    "osworld": "tsx scripts/osworld.ts",
     "smoke": "electron . --smoke --no-sandbox",
     "dist:linux": "electron-vite build && electron-builder --linux AppImage deb",
     "dist:win": "electron-vite build && electron-builder --win nsis",

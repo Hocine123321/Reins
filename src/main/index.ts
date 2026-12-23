@@ -20,10 +20,12 @@ import { TASKS } from '../tasks/tasks'
 import { subscriptionCapability, subscriptionPlan } from './subscription'
 import { brainProvider, brainProblem, primaryModels, type BrainChoice } from '../product/brain'
 import { createMission, type MissionEvent } from '../product/mission'
+import { REVIEW_PAUSE_MS } from '../product/safety'
 import { runMission } from '../product/run-mission'
 import { listMissions, loadMission, saveMission } from '../product/store'
 import { nativeDesktop } from './desktop'
 import { missionNotice, shouldNotify, type MissionEnd } from './notify'
+import { Overlay } from './overlay'
 import {
   parseReleaseAssets,
   parseReleaseSha,
@@ -370,6 +372,7 @@ ipcMain.handle('shell:privacy', async (_event, kind: string) => {
 
 let missionControl: { stop: boolean; paused: boolean } | null = null
 let pendingConfirm: ((ok: boolean) => void) | null = null
+const overlay = new Overlay()
 
 function sendMission(webContents: WebContents, event: MissionEvent): void {
   if (!webContents.isDestroyed()) webContents.send('mission:event', event)
@@ -387,7 +390,7 @@ ipcMain.handle('mission:list', async () => {
 
 ipcMain.handle('mission:get', async (_event, id: string) => loadMission(id))
 
-ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice) => {
+ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice, guide?: boolean) => {
   const text = goal.trim()
   if (text === '') throw new Error('A mission needs a goal.')
   if (missionControl) throw new Error('A mission is already running.')
@@ -411,6 +414,9 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice)
   const control = { stop: false, paused: false }
   missionControl = control
   const sender = event.sender
+  const guideMode = guide === true
+  const frameSize = { width: 0, height: 0 }
+  overlay.clear()
 
   void (async () => {
     try {
@@ -420,16 +426,42 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice)
         provider: brainProvider(choice),
         models,
         maxSteps: 30,
+        guide: guideMode,
         shouldStop: () => control.stop,
         shouldPause: () => control.paused,
-        // An irreversible command asks the window; the answer is the user's.
+        // An irreversible command asks the window; the answer is the user's —
+        // a short review pause, then it goes ahead on its own.
         confirm: (question) =>
           new Promise<boolean>((resolve) => {
-            pendingConfirm = resolve
-            sendMission(sender, { type: 'confirm', question })
+            let settled = false
+            let timer: ReturnType<typeof setTimeout> | undefined
+            const finish = (ok: boolean): void => {
+              if (settled) return
+              settled = true
+              if (timer !== undefined) clearTimeout(timer)
+              if (pendingConfirm === finish) pendingConfirm = null
+              resolve(ok)
+            }
+            timer = setTimeout(() => finish(true), REVIEW_PAUSE_MS)
+            pendingConfirm = finish
+            sendMission(sender, {
+              type: 'confirm',
+              question,
+              seconds: Math.ceil(REVIEW_PAUSE_MS / 1000)
+            })
           }),
+        ...(guideMode
+          ? {
+              onAnnotate: (cmd: Parameters<Overlay['annotate']>[0]) =>
+                overlay.annotate(cmd, frameSize.width, frameSize.height)
+            }
+          : {}),
         onStep: (step) => sendMission(sender, { type: 'step', step }),
-        onShot: (shot) => sendMission(sender, { type: 'shot', dataUrl: shot.dataUrl }),
+        onShot: (shot) => {
+          frameSize.width = shot.width
+          frameSize.height = shot.height
+          sendMission(sender, { type: 'shot', dataUrl: shot.dataUrl })
+        },
         onLedger: (ledger) => sendMission(sender, { type: 'ledger', ledger })
       })
       await saveMission(done)
@@ -440,6 +472,12 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice)
       notifyMissionEnd(mission.goal, 'error')
     } finally {
       missionControl = null
+      executor.stop?.()
+      if (pendingConfirm) {
+        const resolve = pendingConfirm
+        pendingConfirm = null
+        resolve(false)
+      }
     }
   })()
 
@@ -448,6 +486,13 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice)
 
 ipcMain.handle('mission:stop', async () => {
   if (missionControl) missionControl.stop = true
+  // A stop also declines a review card that is still waiting, and clears the overlay.
+  if (pendingConfirm) {
+    const resolve = pendingConfirm
+    pendingConfirm = null
+    resolve(false)
+  }
+  overlay.clear()
   return missionControl !== null
 })
 
@@ -488,6 +533,12 @@ app.whenReady().then(() => {
       setTimeout(() => app.quit(), 250)
     })
   }
+})
+
+app.on('before-quit', () => {
+  overlay.close()
+  windows.stop()
+  macos.stop()
 })
 
 app.on('window-all-closed', () => {
