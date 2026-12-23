@@ -25,6 +25,14 @@ const api = {
   x11Describe: (): Promise<string> => ipcRenderer.invoke('x11:describe'),
   x11Stats: (): Promise<{ noChangeClicks: number; interrupts: number }> =>
     ipcRenderer.invoke('x11:stats'),
+  waylandCapability: (): Promise<ExecutorCapability> => ipcRenderer.invoke('wayland:capability'),
+  waylandReset: (taskId: string): Promise<boolean> => ipcRenderer.invoke('wayland:reset', taskId),
+  waylandScreenshot: (): Promise<Screenshot> => ipcRenderer.invoke('wayland:screenshot'),
+  waylandAct: (cmd: Command): Promise<ActResult> => ipcRenderer.invoke('wayland:act', cmd),
+  waylandSnapshot: (): Promise<unknown> => ipcRenderer.invoke('wayland:snapshot'),
+  waylandDescribe: (): Promise<string> => ipcRenderer.invoke('wayland:describe'),
+  waylandStats: (): Promise<{ noChangeClicks: number; interrupts: number }> =>
+    ipcRenderer.invoke('wayland:stats'),
   subscriptions: (): Promise<SubscriptionInfo[]> => ipcRenderer.invoke('subscription:check'),
   subscriptionPlan: (id: SubscriptionId, goal: string): Promise<string> =>
     ipcRenderer.invoke('subscription:plan', id, goal),

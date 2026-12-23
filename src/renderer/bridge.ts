@@ -22,6 +22,13 @@ export interface HarnessBridge {
   x11Snapshot: () => Promise<unknown>
   x11Describe: () => Promise<string>
   x11Stats: () => Promise<{ noChangeClicks: number; interrupts: number }>
+  waylandCapability: () => Promise<ExecutorCapability>
+  waylandReset: (taskId: string) => Promise<boolean>
+  waylandScreenshot: () => Promise<Screenshot>
+  waylandAct: (cmd: Command) => Promise<ActResult>
+  waylandSnapshot: () => Promise<unknown>
+  waylandDescribe: () => Promise<string>
+  waylandStats: () => Promise<{ noChangeClicks: number; interrupts: number }>
   subscriptions: () => Promise<SubscriptionInfo[]>
   subscriptionPlan: (id: SubscriptionId, goal: string) => Promise<string>
 }

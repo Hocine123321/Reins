@@ -96,7 +96,7 @@ export class LinuxX11Executor implements Executor {
     })
     if (wayland) {
       problems.push(
-        'this is a Wayland session; the X11 backend cannot drive the pointer. Log in to an X11 session.'
+        'this is a Wayland session; the X11 backend cannot drive the pointer — pick the Wayland desktop, or log in to an X11 session'
       )
     }
 
@@ -115,7 +115,7 @@ export class LinuxX11Executor implements Executor {
     return null
   }
 
-  async reset(): Promise<void> {
+  async reset(_taskId?: string): Promise<void> {
     this.lastDescribe = ''
   }
 

@@ -6,8 +6,8 @@ interface Props {
   setApiKey: (value: string) => void
   engine: 'mock' | 'openrouter'
   setEngine: (value: 'mock' | 'openrouter') => void
-  desktop: 'fixture' | 'x11'
-  setDesktop: (value: 'fixture' | 'x11') => void
+  desktop: 'fixture' | 'x11' | 'wayland'
+  setDesktop: (value: 'fixture' | 'x11' | 'wayland') => void
   capability: ExecutorCapability | null
   onRecheck: () => void
   planBrain: PlannerChoice
@@ -74,7 +74,14 @@ export function RunView({
           >
             Linux X11 desktop
           </button>
-          {desktop === 'x11' && (
+          <button
+            className={desktop === 'wayland' ? 'primary' : 'ghost'}
+            disabled={running}
+            onClick={() => setDesktop('wayland')}
+          >
+            Wayland desktop (portal)
+          </button>
+          {desktop !== 'fixture' && (
             <button className="ghost" disabled={running} onClick={onRecheck}>
               Check again
             </button>
@@ -88,7 +95,7 @@ export function RunView({
           </p>
         ) : capability === null ? (
           <p className="muted" style={{ margin: 0 }}>
-            Checking the X11 backend…
+            Checking the {desktop === 'wayland' ? 'Wayland' : 'X11'} backend…
           </p>
         ) : (
           <>
@@ -122,9 +129,11 @@ export function RunView({
               </div>
             ) : (
               <p className="muted" style={{ marginBottom: 0 }}>
-                Every step captures this machine&apos;s screen, and clicks and keys go to whatever window is on
-                top. The task predicates read the fixture&apos;s state, so a run here records telemetry and
-                evidence, and the outcome reads “not scored”.
+                {desktop === 'wayland'
+                  ? 'Frames come from the portal’s screen cast, so the first one shows its share dialog — accept it to start. Input stays on the X11 backend: clicks and keys reach XWayland windows only. '
+                  : 'Every step captures this machine’s screen, and clicks and keys go to whatever window is on top. '}
+                The task predicates read the fixture&apos;s state, so a run here records telemetry and evidence,
+                and the outcome reads “not scored”.
               </p>
             )}
           </>
@@ -273,14 +282,15 @@ export function RunView({
             Add a key to start, or switch to the mock brain.
           </p>
         )}
-        {desktop === 'x11' && capability !== null && capability.problems.length > 0 && (
+        {desktop !== 'fixture' && capability !== null && capability.problems.length > 0 && (
           <p className="muted" style={{ marginBottom: 0 }}>
-            Refused until the X11 prerequisites are met: {capability.problems[0]}
+            Refused until the {desktop === 'wayland' ? 'Wayland' : 'X11'} prerequisites are met:{' '}
+            {capability.problems[0]}
           </p>
         )}
-        {desktop === 'x11' && capability === null && (
+        {desktop !== 'fixture' && capability === null && (
           <p className="muted" style={{ marginBottom: 0 }}>
-            Waiting for the X11 capability check.
+            Waiting for the {desktop === 'wayland' ? 'Wayland' : 'X11'} capability check.
           </p>
         )}
       </div>

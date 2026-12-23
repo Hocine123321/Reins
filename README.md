@@ -85,12 +85,13 @@ The harness drives a **simulated desktop**: five apps with real internal state (
 
 The same painter draws it in the Electron window and, through `@napi-rs/canvas`, in a headless CI run. That is why `pnpm score` needs no xvfb: only the Electron launch check does.
 
-## The two executors
+## The three executors
 
-`Executor` is the contract the runtime is written against, and there are two implementations:
+`Executor` is the contract the runtime is written against, and there are three implementations:
 
 - **`FixtureExecutor`** — drives the in-app desktop. Deterministic, CI-scorable.
-- **`LinuxX11Executor`** — drives a real X11 desktop through `xdotool` and `import`/`scrot`. Wayland is deliberately unsupported: it needs the RemoteDesktop portal or `uinput`, and a backend that silently does nothing on a modern GNOME session is worse than one that says so.
+- **`LinuxX11Executor`** — drives a real X11 desktop through `xdotool` and `import`/`scrot`.
+- **`LinuxWaylandExecutor`** — captures a Wayland desktop through `xdg-desktop-portal`'s screen cast (`gdbus` → PipeWire → `gst-launch-1.0`). Input stays on the X11 backend: `xdotool` over XWayland, which reaches X11 windows only — the capability report says so plainly.
 
 The runtime cannot tell them apart — that is what keeps the harness portable to a real machine.
 
@@ -124,7 +125,7 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 
 **Undo is recorded on the fixture desktop only.** The fixture journals the prior value of every cell, field and toggle an action changed, plus the folder of every file a move changed, and the Results tab can revert the last run's actions in reverse order. A real X11 desktop has no such journal: the app cannot undo what it did to a machine it does not own, and the Results tab says so.
 
-**Wayland is not supported**, and the UI says so rather than failing quietly.
+**Wayland capture goes through the portal, and input does not.** The Wayland desktop requests a screen cast from `xdg-desktop-portal` — the portal shows its permission dialog, the response arrives after you accept it, and the stream is re-requested after sleep. Frames come off the PipeWire node through `gst-launch-1.0`. Input is still `xdotool` over XWayland: it reaches X11 windows, not native Wayland windows, and the capability report states that on the check itself rather than letting clicks silently miss.
 
 ## Layout
 
@@ -132,6 +133,7 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 src/shared/        types, DSL, prompt bands, ledger (no DOM, no Node: shared by both sides)
 src/renderer/fixture/   the desktop, its painter, and the two renderers
 src/main/executors/     fixture and Linux X11
+src/main/wayland/       the xdg-desktop-portal screen cast and its executor
 src/agent/         runtime (harness), baseline, verifier
 src/providers/     mock and OpenRouter
 src/tasks/         the twenty tasks and their predicates

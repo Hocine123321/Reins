@@ -1,8 +1,9 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, powerMonitor, shell } from 'electron'
 import { join } from 'node:path'
 import { renderToDataUrl } from '../renderer/fixture/renderNode'
 import { FixtureExecutor } from './executors/fixture'
 import { LinuxX11Executor } from './executors/linux-x11'
+import { LinuxWaylandExecutor } from './wayland/executor'
 import { TASKS } from '../tasks/tasks'
 import { subscriptionCapability, subscriptionPlan } from './subscription'
 import type { Command, SubscriptionId } from '../shared/types'
@@ -11,6 +12,7 @@ const isSmokeTest = process.argv.includes('--smoke')
 
 let window: BrowserWindow | null = null
 const x11 = new LinuxX11Executor()
+const wayland = new LinuxWaylandExecutor()
 
 function createWindow(): void {
   window = new BrowserWindow({
@@ -76,6 +78,25 @@ ipcMain.handle('x11:describe', async () => x11.describe())
 
 ipcMain.handle('x11:stats', async () => x11.stats())
 
+// The Wayland desktop: frames come from xdg-desktop-portal's screen cast, and
+// input stays on xdotool over XWayland.
+ipcMain.handle('wayland:capability', async () => wayland.capability())
+
+ipcMain.handle('wayland:reset', async (_event, taskId: string) => {
+  await wayland.reset(taskId)
+  return true
+})
+
+ipcMain.handle('wayland:screenshot', async () => wayland.screenshot())
+
+ipcMain.handle('wayland:act', async (_event, cmd: Command) => wayland.act(cmd))
+
+ipcMain.handle('wayland:snapshot', async () => wayland.snapshot())
+
+ipcMain.handle('wayland:describe', async () => wayland.describe())
+
+ipcMain.handle('wayland:stats', async () => wayland.stats())
+
 // The subscription planner runs a CLI the user is already signed in to. It
 // answers the planning call only; no API key is involved.
 ipcMain.handle('subscription:check', async () => subscriptionCapability())
@@ -97,6 +118,13 @@ ipcMain.handle('app:version', async () => app.getVersion())
 
 app.whenReady().then(() => {
   createWindow()
+
+  // A suspend kills the PipeWire stream. On resume the stream is dropped so the
+  // next frame asks the portal again, instead of showing a frozen frame and
+  // blaming the model for it.
+  powerMonitor.on('resume', () => {
+    void wayland.restore()
+  })
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

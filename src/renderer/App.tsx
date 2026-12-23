@@ -4,6 +4,7 @@ import { MockProvider } from '../providers/mock'
 import { OpenRouterProvider } from '../providers/openrouter'
 import { FixtureExecutor } from '../main/executors/fixture'
 import { X11ProxyExecutor } from './executors/x11'
+import { WaylandProxyExecutor } from './executors/wayland'
 import { SubscriptionPlanner } from './planners/subscription'
 import { runSuite, type SuiteResult } from '../eval/runner'
 import { renderReportMarkdown } from '../eval/report'
@@ -37,7 +38,7 @@ export function App(): React.ReactElement {
   const [tab, setTab] = useState<Tab>('lab')
   const [apiKey, setApiKey] = useState('')
   const [engine, setEngine] = useState<'mock' | 'openrouter'>('mock')
-  const [desktop, setDesktop] = useState<'fixture' | 'x11'>('fixture')
+  const [desktop, setDesktop] = useState<'fixture' | 'x11' | 'wayland'>('fixture')
   const [capability, setCapability] = useState<ExecutorCapability | null>(null)
   const [planBrain, setPlanBrain] = useState<PlannerChoice>('worker')
   const [subscriptions, setSubscriptions] = useState<SubscriptionInfo[]>([])
@@ -58,7 +59,9 @@ export function App(): React.ReactElement {
     []
   )
   const x11 = useMemo(() => new X11ProxyExecutor(), [])
-  const executor: FixtureExecutor | X11ProxyExecutor = desktop === 'x11' ? x11 : fixture
+  const wayland = useMemo(() => new WaylandProxyExecutor(), [])
+  const executor: FixtureExecutor | X11ProxyExecutor | WaylandProxyExecutor =
+    desktop === 'x11' ? x11 : desktop === 'wayland' ? wayland : fixture
 
   const provider = useMemo(() => {
     if (engine === 'mock') {
@@ -74,22 +77,23 @@ export function App(): React.ReactElement {
   const tasks = TASKS
 
   const refreshCapability = useCallback(async (): Promise<ExecutorCapability | null> => {
+    const backend = desktop === 'wayland' ? wayland : x11
     try {
-      const report = await x11.capability()
+      const report = await backend.capability()
       setCapability(report)
       return report
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       return null
     }
-  }, [x11])
+  }, [desktop, wayland, x11])
 
   useEffect(() => {
     // A frame from the other desktop would be a lie in the Lab preview.
     setScreen('')
     setUndo([])
-    if (desktop === 'x11') void refreshCapability()
-    else setCapability(null)
+    if (desktop === 'fixture') setCapability(null)
+    else void refreshCapability()
   }, [desktop, refreshCapability])
 
   useEffect(() => {
@@ -118,12 +122,12 @@ export function App(): React.ReactElement {
       if (!task) return
       setError(null)
 
-      if (desktop === 'x11') {
-        // The real desktop: reset points the executor at this task's script,
+      if (desktop !== 'fixture') {
+        // A real desktop: reset points the executor at this task's script,
         // and the frame is this machine's screen, not a rendering of it.
         try {
-          await x11.reset(taskId)
-          const shot = await x11.screenshot()
+          await executor.reset(taskId)
+          const shot = await executor.screenshot()
           setScreen(shot.dataUrl)
         } catch (err) {
           setError(err instanceof Error ? err.message : String(err))
@@ -138,7 +142,7 @@ export function App(): React.ReactElement {
       setUndo([])
       setScreen(renderToDataUrl(fixture.desktop, canvasRef.current ?? undefined))
     },
-    [desktop, fixture, tasks, x11]
+    [desktop, executor, fixture, tasks]
   )
 
   const run = useCallback(
@@ -148,13 +152,14 @@ export function App(): React.ReactElement {
       // A real desktop can change between the capability report and the click
       // on Run, so it is re-checked here and the run is refused with the
       // reason rather than failing halfway with a raw error.
-      if (desktop === 'x11') {
+      if (desktop !== 'fixture') {
         const report = await refreshCapability()
+        const name = desktop === 'wayland' ? 'Wayland' : 'X11'
         if (!report || report.problems.length > 0) {
           setError(
             report
-              ? `Cannot start on the X11 desktop: ${report.problems.join(' ')}`
-              : 'Cannot start on the X11 desktop: the capability check failed.'
+              ? `Cannot start on the ${name} desktop: ${report.problems.join(' ')}`
+              : `Cannot start on the ${name} desktop: the capability check failed.`
           )
           return
         }
@@ -252,7 +257,7 @@ export function App(): React.ReactElement {
           <br />
           {engine === 'mock' ? 'mock brain (no key)' : 'OpenRouter'}
           <br />
-          {desktop === 'x11' ? 'X11 desktop' : 'fixture desktop'}
+          {desktop === 'fixture' ? 'fixture desktop' : desktop === 'x11' ? 'X11 desktop' : 'Wayland desktop'}
         </div>
       </nav>
 
