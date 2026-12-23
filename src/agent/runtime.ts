@@ -17,6 +17,7 @@ import type {
 } from '../shared/types'
 import { diffPlan, parsePlan, PLAN_SYSTEM } from '../shared/plan'
 import { costFor } from '../shared/cost'
+import { confirmReason } from '../product/safety'
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
 import { verify } from './verifier'
@@ -62,6 +63,11 @@ export interface RunOptions {
   shouldStop?: () => boolean
   /** True while the run is paused — the loop waits between steps, not spending tokens. */
   shouldPause?: () => boolean
+  /**
+   * Asks the user before an irreversible command runs. Absent means nothing is
+   * confirmed; a declined command is recorded as `not confirmed` and skipped.
+   */
+  confirm?: (question: string) => Promise<boolean>
 }
 
 const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, cached: 0 })
@@ -201,6 +207,17 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
 
     const execute = async (cmd: Command): Promise<void> => {
       if (stop) return
+      if (opts.confirm) {
+        const question = confirmReason(cmd)
+        if (question !== null) {
+          const allowed = await opts.confirm(question)
+          if (!allowed) {
+            commands.push(formatForRecord(cmd))
+            executed.push({ ok: false, note: `not confirmed: ${question}`, frameId: shot.frameId })
+            return
+          }
+        }
+      }
       const result = await executor.act(cmd)
       executed.push(result)
       commands.push(formatForRecord(cmd))
