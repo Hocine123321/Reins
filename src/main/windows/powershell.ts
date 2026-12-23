@@ -42,7 +42,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-namespace HarnessLab
+namespace Reins
 {
   public static class WindowsInput
   {
@@ -436,7 +436,7 @@ function psString(text: string): string {
  */
 export function helperDll(): string {
   const hash = createHash('sha1').update(HELPER_SOURCE).digest('hex').slice(0, 12)
-  return join(tmpdir(), `harness-lab-win-input-${hash}.dll`)
+  return join(tmpdir(), `reins-win-input-${hash}.dll`)
 }
 
 /**
@@ -473,7 +473,7 @@ function loadHelper(dll: string): string[] {
     `    Add-Type -TypeDefinition $source`,
     `  }`,
     `}`,
-    `[HarnessLab.WindowsInput]::Init()`
+    `[Reins.WindowsInput]::Init()`
   ]
 }
 
@@ -486,7 +486,7 @@ function loadHelper(dll: string): string[] {
  */
 export function probeScript(dll: string): string {
   return [
-    ...head('harness-probe'),
+    ...head('reins-probe'),
     `Add-Type -AssemblyName System.Windows.Forms`,
     ...loadHelper(dll),
     `$b = [System.Windows.Forms.SystemInformation]::VirtualScreen`,
@@ -494,7 +494,7 @@ export function probeScript(dll: string): string {
     `Write-Output ("PROBE {0} {1},{2} {3},{4} {5}" -f $session, $b.X, $b.Y, $b.Width, $b.Height, $PSVersionTable.PSVersion.ToString())`,
     `try {`,
     `  $pos = [System.Windows.Forms.Cursor]::Position`,
-    `  [HarnessLab.WindowsInput]::Move($pos.X, $pos.Y)`,
+    `  [Reins.WindowsInput]::Move($pos.X, $pos.Y)`,
     `  Write-Output "INPUT ok"`,
     `} catch {`,
     `  $e = $_.Exception`,
@@ -576,7 +576,7 @@ export function daemonScript(dll: string): string {
     `try { [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}`,
     `Add-Type -AssemblyName System.Windows.Forms`,
     `Add-Type -AssemblyName System.Drawing`,
-    `# harness-daemon`,
+    `# reins-daemon`,
     ...loadHelper(dll),
     `$uia = $true`,
     `try {`,
@@ -613,7 +613,7 @@ export function daemonScript(dll: string): string {
     `$inputDetail = 'SendInput answered'`,
     `try {`,
     `  $pos = [System.Windows.Forms.Cursor]::Position`,
-    `  [HarnessLab.WindowsInput]::Move($pos.X, $pos.Y)`,
+    `  [Reins.WindowsInput]::Move($pos.X, $pos.Y)`,
     `} catch {`,
     `  $e = $_.Exception`,
     `  if ($e.InnerException) { $e = $e.InnerException }`,
@@ -646,7 +646,7 @@ export function daemonScript(dll: string): string {
     `        Send-Reply @{ id = $id; ok = $true; result = @{ width = [int]$b.Width; height = [int]$b.Height } }`,
     `      }`,
     `      'move' {`,
-    `        [HarnessLab.WindowsInput]::Move([int]$req.x, [int]$req.y)`,
+    `        [Reins.WindowsInput]::Move([int]$req.x, [int]$req.y)`,
     `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
     `      }`,
     `      'click' {`,
@@ -654,31 +654,31 @@ export function daemonScript(dll: string): string {
     `        if ($req.button) { $button = [string]$req.button }`,
     `        $times = 1`,
     `        if ($req.times) { $times = [int]$req.times }`,
-    `        [HarnessLab.WindowsInput]::Click([int]$req.x, [int]$req.y, $button, $times)`,
+    `        [Reins.WindowsInput]::Click([int]$req.x, [int]$req.y, $button, $times)`,
     `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
     `      }`,
     `      'drag' {`,
-    `        [HarnessLab.WindowsInput]::Drag([int]$req.x1, [int]$req.y1, [int]$req.x2, [int]$req.y2)`,
+    `        [Reins.WindowsInput]::Drag([int]$req.x1, [int]$req.y1, [int]$req.x2, [int]$req.y2)`,
     `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
     `      }`,
     `      'scroll' {`,
-    `        [HarnessLab.WindowsInput]::Scroll([int]$req.x, [int]$req.y, [int]$req.dx, [int]$req.dy)`,
+    `        [Reins.WindowsInput]::Scroll([int]$req.x, [int]$req.y, [int]$req.dx, [int]$req.dy)`,
     `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
     `      }`,
     `      'type' {`,
-    `        [HarnessLab.WindowsInput]::TypeText([string]$req.textB64)`,
+    `        [Reins.WindowsInput]::TypeText([string]$req.textB64)`,
     `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
     `      }`,
     `      'key' {`,
-    `        [HarnessLab.WindowsInput]::Key([string]$req.mods, [string]$req.key)`,
+    `        [Reins.WindowsInput]::Key([string]$req.mods, [string]$req.key)`,
     `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
     `      }`,
     `      'release' {`,
-    `        [HarnessLab.WindowsInput]::Release()`,
+    `        [Reins.WindowsInput]::Release()`,
     `        Send-Reply @{ id = $id; ok = $true; result = @{ note = 'ok' } }`,
     `      }`,
     `      'idle' {`,
-    `        Send-Reply @{ id = $id; ok = $true; result = @{ idleMs = [double]([HarnessLab.WindowsInput]::IdleMs()) } }`,
+    `        Send-Reply @{ id = $id; ok = $true; result = @{ idleMs = [double]([Reins.WindowsInput]::IdleMs()) } }`,
     `      }`,
     `      'elements' {`,
     `        $list = @()`,

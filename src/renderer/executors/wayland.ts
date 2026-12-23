@@ -28,16 +28,16 @@ export class WaylandProxyExecutor implements Executor {
   }
 
   async capability(): Promise<ExecutorCapability> {
-    return window.harnessLab.waylandCapability()
+    return window.reins.waylandCapability()
   }
 
   async reset(taskId: string): Promise<void> {
     this.task = taskById(taskId)
-    await window.harnessLab.waylandReset(taskId)
+    await window.reins.waylandReset(taskId)
   }
 
   async screenshot(): Promise<Screenshot> {
-    return window.harnessLab.waylandScreenshot()
+    return window.reins.waylandScreenshot()
   }
 
   async elements(): Promise<Element[]> {
@@ -46,18 +46,18 @@ export class WaylandProxyExecutor implements Executor {
   }
 
   async act(cmd: Command): Promise<ActResult> {
-    return window.harnessLab.waylandAct(cmd)
+    return window.reins.waylandAct(cmd)
   }
 
   async snapshot(): Promise<unknown> {
-    return window.harnessLab.waylandSnapshot()
+    return window.reins.waylandSnapshot()
   }
 
   async describe(): Promise<string> {
-    return window.harnessLab.waylandDescribe()
+    return window.reins.waylandDescribe()
   }
 
   async stats(): Promise<{ noChangeClicks: number; interrupts: number }> {
-    return window.harnessLab.waylandStats()
+    return window.reins.waylandStats()
   }
 }

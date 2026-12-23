@@ -28,7 +28,7 @@ rl.on('line', (line) => {
 `
 
 async function withHelper<T>(fn: (helper: DesktopHelper, scriptPath: string) => Promise<T>): Promise<T> {
-  const dir = await mkdtemp(join(tmpdir(), 'harness-lab-helper-'))
+  const dir = await mkdtemp(join(tmpdir(), 'reins-helper-'))
   const scriptPath = join(dir, 'fake-helper.js')
   const helper = new DesktopHelper({
     command: process.execPath,

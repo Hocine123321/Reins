@@ -106,7 +106,7 @@ export class WindowsExecutor implements Executor {
 
   private ensureHelper(): DesktopHelper {
     if (this.helper !== null) return this.helper
-    const path = join(tmpdir(), `harness-lab-ps-${process.pid}-${scripts++}.ps1`)
+    const path = join(tmpdir(), `reins-ps-${process.pid}-${scripts++}.ps1`)
     this.helper = new DesktopHelper({
       command: this.powershellExe(),
       args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path],
@@ -355,7 +355,7 @@ export class WindowsExecutor implements Executor {
 
   /** One frame from the helper: it writes a PNG, and the PNG header is the size it reports. */
   private async capture(): Promise<{ buffer: Buffer; width: number; height: number }> {
-    const path = join(tmpdir(), `harness-lab-win-${process.pid}-${shots++}.png`)
+    const path = join(tmpdir(), `reins-win-${process.pid}-${shots++}.png`)
     try {
       await this.ensureHelper().request('capture', { path }, 20_000)
       let buffer: Buffer

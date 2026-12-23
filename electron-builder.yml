@@ -1,5 +1,5 @@
-appId: dev.harnesslab.app
-productName: Harness Lab
+appId: dev.reins.app
+productName: Reins
 copyright: MIT
 directories:
   buildResources: build
@@ -17,19 +17,19 @@ files:
   - '!**/*.map'
 asarUnpack:
   - '**/*.node'
-# URL-safe names. The default is "Harness Lab-0.1.0.AppImage", and a space in a
+# URL-safe names. The default is "Reins-0.1.0.AppImage", and a space in a
 # download link is a broken link on half the internet.
-artifactName: HarnessLab-${version}-${arch}.${ext}
+artifactName: Reins-${version}-${arch}.${ext}
 linux:
   target:
     - AppImage
     - deb
   category: Development
-  maintainer: Harness Lab
+  maintainer: Reins
   synopsis: Measure whether a harness makes a computer-use agent finish the job
   description: >-
-    Harness Lab scores a computer-use agent against a naive baseline on a
-    deterministic desktop fixture, and can drive a real X11 desktop through one
+    Reins scores a computer-use agent against a naive baseline on a
+    deterministic desktop fixture, and can drive a real desktop through one
     executor interface. It ships the task ledger, the independent verifier and
     the prompt-band cache discipline that the harness thesis depends on.
 win:

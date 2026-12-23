@@ -27,16 +27,16 @@ export class X11ProxyExecutor implements Executor {
   }
 
   async capability(): Promise<ExecutorCapability> {
-    return window.harnessLab.x11Capability()
+    return window.reins.x11Capability()
   }
 
   async reset(taskId: string): Promise<void> {
     this.task = taskById(taskId)
-    await window.harnessLab.x11Reset(taskId)
+    await window.reins.x11Reset(taskId)
   }
 
   async screenshot(): Promise<Screenshot> {
-    return window.harnessLab.x11Screenshot()
+    return window.reins.x11Screenshot()
   }
 
   async elements(): Promise<Element[]> {
@@ -45,18 +45,18 @@ export class X11ProxyExecutor implements Executor {
   }
 
   async act(cmd: Command): Promise<ActResult> {
-    return window.harnessLab.x11Act(cmd)
+    return window.reins.x11Act(cmd)
   }
 
   async snapshot(): Promise<unknown> {
-    return window.harnessLab.x11Snapshot()
+    return window.reins.x11Snapshot()
   }
 
   async describe(): Promise<string> {
-    return window.harnessLab.x11Describe()
+    return window.reins.x11Describe()
   }
 
   async stats(): Promise<{ noChangeClicks: number; interrupts: number }> {
-    return window.harnessLab.x11Stats()
+    return window.reins.x11Stats()
   }
 }

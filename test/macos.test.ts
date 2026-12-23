@@ -22,18 +22,18 @@ const PROBE = JSON.stringify({
 const FAKE_DAEMON = `
 const fs = require('node:fs')
 const readline = require('node:readline')
-const probe = JSON.parse(process.env.HARNESS_MAC_PROBE || '{}')
+const probe = JSON.parse(process.env.REINS_MAC_PROBE || '{}')
 process.stdout.write(JSON.stringify(Object.assign({ ready: true }, probe)) + '\\n')
 const rl = readline.createInterface({ input: process.stdin })
 const reply = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
 rl.on('line', (line) => {
   let req
   try { req = JSON.parse(line) } catch { return }
-  if (process.env.HARNESS_MAC_LOG) fs.appendFileSync(process.env.HARNESS_MAC_LOG, JSON.stringify(req) + '\\n')
+  if (process.env.REINS_MAC_LOG) fs.appendFileSync(process.env.REINS_MAC_LOG, JSON.stringify(req) + '\\n')
   const id = req.id
   if (req.op === 'probe') reply({ id, ok: true, result: probe })
   else if (['mouse','type','key','release'].includes(req.op)) {
-    if (process.env.HARNESS_MAC_FAIL) reply({ id, ok: false, error: process.env.HARNESS_MAC_FAIL })
+    if (process.env.REINS_MAC_FAIL) reply({ id, ok: false, error: process.env.REINS_MAC_FAIL })
     else reply({ id, ok: true, result: { note: 'ok' } })
   } else if (req.op === 'idle') reply({ id, ok: true, result: { idleMs: 777 } })
   else if (req.op === 'elements') reply({ id, ok: true, result: { elements: [{ role: 'AXButton', name: 'Save', x: 50, y: 100, w: 40, h: 20 }] } })
@@ -48,7 +48,7 @@ rl.on('line', (line) => {
  * argument names the file.
  */
 const FAKE_SCREENCAPTURE = `#!/bin/sh
-if [ -n "$HARNESS_MAC_LOG" ]; then printf 'screencapture %s\\n' "$*" >> "$HARNESS_MAC_LOG"; fi
+if [ -n "$REINS_MAC_LOG" ]; then printf 'screencapture %s\\n' "$*" >> "$REINS_MAC_LOG"; fi
 for last in "$@"; do :; done
 printf '\\211PNG\\r\\n\\032\\n\\000\\000\\000\\015IHDR\\000\\000\\013\\100\\000\\000\\007\\010' > "$last"
 exit 0
@@ -58,11 +58,11 @@ async function withFakeMac(
   env: Record<string, string>,
   fn: (ctx: { log: string }) => Promise<void>
 ): Promise<void> {
-  const dir = await mkdtemp(join(tmpdir(), 'harness-lab-mac-'))
+  const dir = await mkdtemp(join(tmpdir(), 'reins-mac-'))
   const daemon = join(dir, 'daemon.js')
   await writeFile(daemon, FAKE_DAEMON, 'utf8')
   const osascript = join(dir, 'osascript')
-  await writeFile(osascript, `#!/bin/sh\nexec "${process.execPath}" "$HARNESS_MAC_DAEMON"\n`, 'utf8')
+  await writeFile(osascript, `#!/bin/sh\nexec "${process.execPath}" "$REINS_MAC_DAEMON"\n`, 'utf8')
   await chmod(osascript, 0o755)
   const screencapture = join(dir, 'screencapture')
   await writeFile(screencapture, FAKE_SCREENCAPTURE, 'utf8')
@@ -71,15 +71,15 @@ async function withFakeMac(
 
   const saved: Record<string, string | undefined> = {
     PATH: process.env.PATH,
-    HARNESS_MAC_DAEMON: process.env.HARNESS_MAC_DAEMON,
-    HARNESS_MAC_LOG: process.env.HARNESS_MAC_LOG,
-    HARNESS_MAC_PROBE: process.env.HARNESS_MAC_PROBE,
-    HARNESS_MAC_FAIL: process.env.HARNESS_MAC_FAIL
+    REINS_MAC_DAEMON: process.env.REINS_MAC_DAEMON,
+    REINS_MAC_LOG: process.env.REINS_MAC_LOG,
+    REINS_MAC_PROBE: process.env.REINS_MAC_PROBE,
+    REINS_MAC_FAIL: process.env.REINS_MAC_FAIL
   }
   process.env.PATH = `${dir}:${saved.PATH ?? ''}`
-  process.env.HARNESS_MAC_DAEMON = daemon
-  process.env.HARNESS_MAC_LOG = log
-  delete process.env.HARNESS_MAC_FAIL
+  process.env.REINS_MAC_DAEMON = daemon
+  process.env.REINS_MAC_LOG = log
+  delete process.env.REINS_MAC_FAIL
   for (const [key, value] of Object.entries(env)) process.env[key] = value
 
   try {
@@ -134,7 +134,7 @@ describe('the macOS probe', () => {
 
 describe('the macOS executor', () => {
   it('reports the capability from a probe and a real frame', async () => {
-    await withFakeMac({ HARNESS_MAC_PROBE: PROBE }, async () => {
+    await withFakeMac({ REINS_MAC_PROBE: PROBE }, async () => {
       const executor = new MacExecutor('darwin')
       try {
         const capability = await executor.capability()
@@ -161,7 +161,7 @@ describe('the macOS executor', () => {
 
   it('refuses without Screen Recording or Accessibility, and says which is missing', async () => {
     await withFakeMac(
-      { HARNESS_MAC_PROBE: JSON.stringify({ ...JSON.parse(PROBE), screen: false }) },
+      { REINS_MAC_PROBE: JSON.stringify({ ...JSON.parse(PROBE), screen: false }) },
       async () => {
         const executor = new MacExecutor('darwin')
         try {
@@ -176,7 +176,7 @@ describe('the macOS executor', () => {
     )
 
     await withFakeMac(
-      { HARNESS_MAC_PROBE: JSON.stringify({ ...JSON.parse(PROBE), ax: false }) },
+      { REINS_MAC_PROBE: JSON.stringify({ ...JSON.parse(PROBE), ax: false }) },
       async () => {
         const executor = new MacExecutor('darwin')
         try {
@@ -199,7 +199,7 @@ describe('the macOS executor', () => {
     expect(elsewhere.checks.find((check) => check.label === 'Platform')?.ok).toBe(false)
 
     const saved = process.env.PATH
-    process.env.PATH = '/nonexistent-harness-lab'
+    process.env.PATH = '/nonexistent-reins'
     try {
       const executor = new MacExecutor('darwin')
       try {
@@ -219,7 +219,7 @@ describe('the macOS executor', () => {
   }, 30_000)
 
   it('maps frame pixels to points and posts the mouse, the keyboard and text', async () => {
-    await withFakeMac({ HARNESS_MAC_PROBE: PROBE }, async ({ log }) => {
+    await withFakeMac({ REINS_MAC_PROBE: PROBE }, async ({ log }) => {
       const executor = new MacExecutor('darwin')
       try {
         const shot = await executor.screenshot()
@@ -290,8 +290,8 @@ describe('the macOS executor', () => {
   it('reports a refused keystroke in osascript’s own words', async () => {
     await withFakeMac(
       {
-        HARNESS_MAC_PROBE: PROBE,
-        HARNESS_MAC_FAIL: 'execution error: Not authorized to send Apple events to System Events. (-1743)'
+        REINS_MAC_PROBE: PROBE,
+        REINS_MAC_FAIL: 'execution error: Not authorized to send Apple events to System Events. (-1743)'
       },
       async () => {
         const executor = new MacExecutor('darwin')
@@ -307,7 +307,7 @@ describe('the macOS executor', () => {
   }, 30_000)
 
   it('grounds elements through the AX tree and clicks an element id in points', async () => {
-    await withFakeMac({ HARNESS_MAC_PROBE: PROBE }, async ({ log }) => {
+    await withFakeMac({ REINS_MAC_PROBE: PROBE }, async ({ log }) => {
       const executor = new MacExecutor('darwin')
       try {
         await executor.screenshot()

@@ -1,12 +1,12 @@
 /**
  * Run one mission from the console.
  *
- *   HARNESS_OPENROUTER_KEY=… pnpm mission "put the Q1 numbers in column B"
+ *   REINS_OPENROUTER_KEY=… pnpm mission "put the Q1 numbers in column B"
  *
  * or, on a local model with no key at all:
  *
- *   HARNESS_LOCAL_URL=http://localhost:11434/v1 \
- *   HARNESS_LOCAL_MODELS="qwen3.5:9b,qwen3.5-35b-a3b,qwen3.5-0.8b" \
+ *   REINS_LOCAL_URL=http://localhost:11434/v1 \
+ *   REINS_LOCAL_MODELS="qwen3.5:9b,qwen3.5-35b-a3b,qwen3.5-0.8b" \
  *   pnpm mission "put the Q1 numbers in column B"
  *
  * With both set, OpenRouter answers first and the local endpoint takes over

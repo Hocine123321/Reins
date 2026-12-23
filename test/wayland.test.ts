@@ -12,20 +12,20 @@ import {
 import { LinuxWaylandExecutor, type ScreenCast } from '../src/main/wayland/executor'
 
 const SESSION_LINE =
-  "/org/freedesktop/portal/desktop/request/1_997/harnesslab1: org.freedesktop.portal.Request.Response (uint32 0, {'session_handle': <objectpath '/org/freedesktop/portal/desktop/session/1_997/harnesslab2'>})"
+  "/org/freedesktop/portal/desktop/request/1_997/reins1: org.freedesktop.portal.Request.Response (uint32 0, {'session_handle': <objectpath '/org/freedesktop/portal/desktop/session/1_997/reins2'>})"
 
 const START_LINE =
-  "/org/freedesktop/portal/desktop/request/1_997/harnesslab3: org.freedesktop.portal.Request.Response (uint32 0, {'streams': <[(uint32 47, {'position': <(0, 0)>, 'size': <(1920, 1080)>, 'source_type': <uint32 1>})]>, 'restore_token': <'abc123'>})"
+  "/org/freedesktop/portal/desktop/request/1_997/reins3: org.freedesktop.portal.Request.Response (uint32 0, {'streams': <[(uint32 47, {'position': <(0, 0)>, 'size': <(1920, 1080)>, 'source_type': <uint32 1>})]>, 'restore_token': <'abc123'>})"
 
 describe('the ScreenCast portal', () => {
   it('reads the request path, the session handle, the streams and the restore token', () => {
-    const created = "(objectpath '/org/freedesktop/portal/desktop/request/1_997/harnesslab1',)"
-    expect(parseRequestPath(created)).toBe('/org/freedesktop/portal/desktop/request/1_997/harnesslab1')
+    const created = "(objectpath '/org/freedesktop/portal/desktop/request/1_997/reins1',)"
+    expect(parseRequestPath(created)).toBe('/org/freedesktop/portal/desktop/request/1_997/reins1')
 
     const session = parsePortalResponse(SESSION_LINE)
     expect(session?.code).toBe(0)
     expect(parseSessionHandle(session?.results ?? '')).toBe(
-      '/org/freedesktop/portal/desktop/session/1_997/harnesslab2'
+      '/org/freedesktop/portal/desktop/session/1_997/reins2'
     )
 
     const started = parsePortalResponse(START_LINE)
@@ -36,14 +36,14 @@ describe('the ScreenCast portal', () => {
 
   it('reads a dismissed permission dialog as a cancellation', () => {
     const line =
-      '/org/freedesktop/portal/desktop/request/1_997/harnesslab4: org.freedesktop.portal.Request.Response (uint32 1, {})'
+      '/org/freedesktop/portal/desktop/request/1_997/reins4: org.freedesktop.portal.Request.Response (uint32 1, {})'
     expect(parsePortalResponse(line)?.code).toBe(1)
   })
 })
 
 describe('the Wayland executor', () => {
   it('refuses with a reason when the portal prerequisites are missing', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'harness-lab-wayland-'))
+    const dir = await mkdtemp(join(tmpdir(), 'reins-wayland-'))
     const whichShim = join(dir, 'which')
     await writeFile(whichShim, '#!/bin/sh\nexit 1\n', 'utf8')
     await chmod(whichShim, 0o755)
@@ -67,7 +67,7 @@ describe('the Wayland executor', () => {
   }, 30_000)
 
   it('says on the input check that it reaches XWayland windows only', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'harness-lab-wayland-'))
+    const dir = await mkdtemp(join(tmpdir(), 'reins-wayland-'))
     await writeFile(join(dir, 'gdbus'), '#!/bin/sh\necho "(true,)"\n', 'utf8')
     await writeFile(join(dir, 'gst-launch-1.0'), '#!/bin/sh\nexit 0\n', 'utf8')
     await writeFile(join(dir, 'xdotool'), '#!/bin/sh\nexit 0\n', 'utf8')

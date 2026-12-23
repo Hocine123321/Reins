@@ -118,7 +118,7 @@ export class LinuxX11Executor implements Executor {
       throw new Error('no capture tool available — install ImageMagick (import) or scrot')
     }
 
-    const path = join(tmpdir(), `harness-lab-${process.pid}-${counter++}.png`)
+    const path = join(tmpdir(), `reins-${process.pid}-${counter++}.png`)
 
     if (this.captureTool === 'import') {
       await run('import', ['-window', 'root', path])

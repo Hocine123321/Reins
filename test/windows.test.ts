@@ -19,9 +19,9 @@ const PROBE = 'PROBE 1 0,0 1920,1080 5.1.22621.4249'
 const FAKE_DAEMON = `
 const fs = require('node:fs')
 const readline = require('node:readline')
-const probeText = process.env.HARNESS_PS_PROBE || 'PROBE 1 0,0 1920,1080 5.1.22621.4249'
+const probeText = process.env.REINS_PS_PROBE || 'PROBE 1 0,0 1920,1080 5.1.22621.4249'
 const m = /^PROBE\\s+(-?\\d+)\\s+(-?\\d+),(-?\\d+)\\s+(\\d+),(\\d+)\\s+(\\S+)/.exec(probeText) || [null, '1', '0', '0', '1920', '1080', '5.1']
-const rawInput = process.env.HARNESS_PS_INPUT || 'ok'
+const rawInput = process.env.REINS_PS_INPUT || 'ok'
 const input = rawInput === 'ok'
   ? { ok: true, detail: 'SendInput answered' }
   : { ok: false, detail: rawInput.replace(/^refused:\\s*/, '') }
@@ -38,16 +38,16 @@ const reply = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
 rl.on('line', (line) => {
   let req
   try { req = JSON.parse(line) } catch { return }
-  if (process.env.HARNESS_PS_LOG) fs.appendFileSync(process.env.HARNESS_PS_LOG, JSON.stringify(req) + '\\n')
+  if (process.env.REINS_PS_LOG) fs.appendFileSync(process.env.REINS_PS_LOG, JSON.stringify(req) + '\\n')
   const id = req.id
   if (req.op === 'capture') {
     fs.writeFileSync(req.path, Buffer.from('89504e470d0a1a0a0000000d494844520000078000000438', 'hex'))
     reply({ id, ok: true, result: { width: 1920, height: 1080 } })
   } else if (['move','click','drag','scroll','type','key','release'].includes(req.op)) {
-    if (process.env.HARNESS_PS_REFUSED) reply({ id, ok: false, error: process.env.HARNESS_PS_REFUSED })
+    if (process.env.REINS_PS_REFUSED) reply({ id, ok: false, error: process.env.REINS_PS_REFUSED })
     else reply({ id, ok: true, result: { note: 'ok' } })
   } else if (req.op === 'idle') {
-    reply({ id, ok: true, result: { idleMs: Number(process.env.HARNESS_PS_IDLE || '1000') } })
+    reply({ id, ok: true, result: { idleMs: Number(process.env.REINS_PS_IDLE || '1000') } })
   } else if (req.op === 'elements') {
     reply({ id, ok: true, result: { elements: [{ role: 'button', name: 'Save', x: 100, y: 200, w: 80, h: 30 }] } })
   } else if (req.op === 'probe') {
@@ -65,27 +65,27 @@ async function withFakePowerShell(
   env: Record<string, string>,
   fn: (ctx: { log: string }) => Promise<void>
 ): Promise<void> {
-  const dir = await mkdtemp(join(tmpdir(), 'harness-lab-win-'))
+  const dir = await mkdtemp(join(tmpdir(), 'reins-win-'))
   const daemon = join(dir, 'daemon.js')
   await writeFile(daemon, FAKE_DAEMON, 'utf8')
   const fake = join(dir, 'powershell.exe')
-  await writeFile(fake, `#!/bin/sh\nexec "${process.execPath}" "$HARNESS_PS_DAEMON"\n`, 'utf8')
+  await writeFile(fake, `#!/bin/sh\nexec "${process.execPath}" "$REINS_PS_DAEMON"\n`, 'utf8')
   await chmod(fake, 0o755)
   const log = join(dir, 'requests.log')
 
   const saved: Record<string, string | undefined> = {
     PATH: process.env.PATH,
-    HARNESS_PS_DAEMON: process.env.HARNESS_PS_DAEMON,
-    HARNESS_PS_LOG: process.env.HARNESS_PS_LOG,
-    HARNESS_PS_PROBE: process.env.HARNESS_PS_PROBE,
-    HARNESS_PS_INPUT: process.env.HARNESS_PS_INPUT,
-    HARNESS_PS_REFUSED: process.env.HARNESS_PS_REFUSED,
-    HARNESS_PS_IDLE: process.env.HARNESS_PS_IDLE
+    REINS_PS_DAEMON: process.env.REINS_PS_DAEMON,
+    REINS_PS_LOG: process.env.REINS_PS_LOG,
+    REINS_PS_PROBE: process.env.REINS_PS_PROBE,
+    REINS_PS_INPUT: process.env.REINS_PS_INPUT,
+    REINS_PS_REFUSED: process.env.REINS_PS_REFUSED,
+    REINS_PS_IDLE: process.env.REINS_PS_IDLE
   }
   process.env.PATH = `${dir}:${saved.PATH ?? ''}`
-  process.env.HARNESS_PS_DAEMON = daemon
-  process.env.HARNESS_PS_LOG = log
-  delete process.env.HARNESS_PS_REFUSED
+  process.env.REINS_PS_DAEMON = daemon
+  process.env.REINS_PS_LOG = log
+  delete process.env.REINS_PS_REFUSED
   for (const [key, value] of Object.entries(env)) process.env[key] = value
 
   try {
@@ -179,7 +179,7 @@ describe('the Windows probe', () => {
 
 describe('the Windows executor', () => {
   it('reports the capability from a probe and a real frame', async () => {
-    await withFakePowerShell({ HARNESS_PS_PROBE: PROBE }, async () => {
+    await withFakePowerShell({ REINS_PS_PROBE: PROBE }, async () => {
       const executor = new WindowsExecutor('win32')
       try {
         const capability = await executor.capability()
@@ -204,7 +204,7 @@ describe('the Windows executor', () => {
   }, 30_000)
 
   it('refuses a process in session 0 and says why', async () => {
-    await withFakePowerShell({ HARNESS_PS_PROBE: 'PROBE 0 0,0 1280,720 5.1' }, async () => {
+    await withFakePowerShell({ REINS_PS_PROBE: 'PROBE 0 0,0 1280,720 5.1' }, async () => {
       const executor = new WindowsExecutor('win32')
       try {
         const capability = await executor.capability()
@@ -221,8 +221,8 @@ describe('the Windows executor', () => {
   it('reports a refused SendInput as an input problem', async () => {
     await withFakePowerShell(
       {
-        HARNESS_PS_PROBE: PROBE,
-        HARNESS_PS_INPUT:
+        REINS_PS_PROBE: PROBE,
+        REINS_PS_INPUT:
           'refused: SendInput was refused (error 0). The desktop may be in a session this process cannot reach.'
       },
       async () => {
@@ -247,7 +247,7 @@ describe('the Windows executor', () => {
     expect(elsewhere.checks.find((check) => check.label === 'Platform')?.ok).toBe(false)
 
     const saved = process.env.PATH
-    process.env.PATH = '/nonexistent-harness-lab'
+    process.env.PATH = '/nonexistent-reins'
     try {
       const executor = new WindowsExecutor('win32')
       try {
@@ -311,7 +311,7 @@ describe('the Windows executor', () => {
   }, 30_000)
 
   it('reports a refused SendInput in the helper’s words', async () => {
-    await withFakePowerShell({ HARNESS_PS_REFUSED: 'SendInput was refused (error 5).' }, async () => {
+    await withFakePowerShell({ REINS_PS_REFUSED: 'SendInput was refused (error 5).' }, async () => {
       const executor = new WindowsExecutor('win32')
       try {
         const result = await executor.act({ verb: 'click', x: 1, y: 2 })
@@ -342,7 +342,7 @@ describe('the Windows executor', () => {
   }, 30_000)
 
   it('grounds elements through UI Automation and clicks the centre of an element id', async () => {
-    await withFakePowerShell({ HARNESS_PS_PROBE: PROBE, HARNESS_PS_IDLE: '1234' }, async ({ log }) => {
+    await withFakePowerShell({ REINS_PS_PROBE: PROBE, REINS_PS_IDLE: '1234' }, async ({ log }) => {
       const executor = new WindowsExecutor('win32')
       try {
         await executor.capability()

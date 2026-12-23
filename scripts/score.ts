@@ -23,7 +23,7 @@ async function main(): Promise<void> {
   // nothing about the harness.
   const provider = new MockProvider(() => executor.currentTask?.script ?? [], 1)
 
-  console.log(`Harness Lab — scoring ${TASKS.length} tasks in mock mode, headless.`)
+  console.log(`Reins — scoring ${TASKS.length} tasks in mock mode, headless.`)
 
   const result = await runSuite({
     tasks: TASKS,

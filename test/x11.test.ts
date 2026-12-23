@@ -124,7 +124,7 @@ describe('a run on a real desktop', () => {
   it('refuses with a plain-language reason when an X11 prerequisite is missing', async () => {
     const executor = new LinuxX11Executor()
     const saved = process.env.PATH
-    process.env.PATH = '/nonexistent-harness-lab'
+    process.env.PATH = '/nonexistent-reins'
     try {
       const capability = await executor.capability()
       expect(capability.kind).toBe('unavailable')

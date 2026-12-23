@@ -2,14 +2,14 @@
  * Run OSWorld 2.1 tasks through the mission loop and score them with
  * OSWorld's own evaluator.
  *
- *   HARNESS_OPENROUTER_KEY=… pnpm osworld path/to/tasks.json
+ *   REINS_OPENROUTER_KEY=… pnpm osworld path/to/tasks.json
  *
  * Environment:
- *   HARNESS_OSWORLD_TASK      run only the task with this id
- *   HARNESS_OSWORLD_LIMIT     run at most this many tasks from the file
- *   HARNESS_OSWORLD_EVALUATE  command run with the task id; exit 0 means pass.
+ *   REINS_OSWORLD_TASK      run only the task with this id
+ *   REINS_OSWORLD_LIMIT     run at most this many tasks from the file
+ *   REINS_OSWORLD_EVALUATE  command run with the task id; exit 0 means pass.
  *                             Absent, the mission's own verifier stands in.
- *   HARNESS_OSWORLD_REPORT    write the Markdown report to this path
+ *   REINS_OSWORLD_REPORT    write the Markdown report to this path
  *
  * The report is the real-desktop comparison — completion, median task time,
  * p50/p95 step latency and cost per interactive hour — beside the fixture's
@@ -38,7 +38,7 @@ async function evaluateWith(command: string, taskId: string): Promise<{ pass: bo
     await exec(command, [taskId], {
       shell: true,
       timeout: 180_000,
-      env: { ...process.env, HARNESS_OSWORLD_TASK_ID: taskId }
+      env: { ...process.env, REINS_OSWORLD_TASK_ID: taskId }
     })
     return { pass: true, detail: `OSWorld evaluator passed (${command})` }
   } catch (err) {
@@ -56,7 +56,7 @@ async function evaluateWith(command: string, taskId: string): Promise<{ pass: bo
 }
 
 async function main(): Promise<void> {
-  const taskPath = process.argv.slice(2).join(' ').trim() || (process.env['HARNESS_OSWORLD_TASKS'] ?? '').trim()
+  const taskPath = process.argv.slice(2).join(' ').trim() || (process.env['REINS_OSWORLD_TASKS'] ?? '').trim()
   if (taskPath === '') {
     console.error('usage: pnpm osworld <tasks.json>')
     process.exitCode = 1
@@ -70,14 +70,14 @@ async function main(): Promise<void> {
     return
   }
 
-  const wanted = (process.env['HARNESS_OSWORLD_TASK'] ?? '').trim()
+  const wanted = (process.env['REINS_OSWORLD_TASK'] ?? '').trim()
   const pool = wanted === '' ? tasks : tasks.filter((task) => task.id === wanted)
   if (pool.length === 0) {
     console.error(`no task ${wanted} in ${taskPath}`)
     process.exitCode = 1
     return
   }
-  const limit = Number(process.env['HARNESS_OSWORLD_LIMIT'] ?? '0')
+  const limit = Number(process.env['REINS_OSWORLD_LIMIT'] ?? '0')
   const selected = Number.isFinite(limit) && limit > 0 ? pool.slice(0, Math.floor(limit)) : pool
 
   const { choice, problem } = brainFromEnv()
@@ -87,7 +87,7 @@ async function main(): Promise<void> {
     return
   }
 
-  const evaluatorCommand = (process.env['HARNESS_OSWORLD_EVALUATE'] ?? '').trim()
+  const evaluatorCommand = (process.env['REINS_OSWORLD_EVALUATE'] ?? '').trim()
   const executor = nativeExecutor()
   const capability = await executor.capability()
   if (capability.kind === 'unavailable') {
@@ -154,7 +154,7 @@ async function main(): Promise<void> {
     models,
     runAt
   })
-  const outPath = (process.env['HARNESS_OSWORLD_REPORT'] ?? '').trim()
+  const outPath = (process.env['REINS_OSWORLD_REPORT'] ?? '').trim()
   if (outPath !== '') await writeFile(outPath, report, 'utf8')
   console.log(report)
 }

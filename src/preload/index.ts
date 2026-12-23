@@ -96,6 +96,6 @@ const api = {
     ipcRenderer.invoke('shell:privacy', kind)
 }
 
-contextBridge.exposeInMainWorld('harnessLab', api)
+contextBridge.exposeInMainWorld('reins', api)
 
-export type HarnessLabApi = typeof api
+export type ReinsApi = typeof api

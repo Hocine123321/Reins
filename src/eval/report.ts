@@ -14,7 +14,7 @@ export function renderReportMarkdown(result: SuiteResult): string {
   const { summary, lift } = result
   const lines: string[] = []
 
-  lines.push('# Harness Lab report')
+  lines.push('# Reins report')
   lines.push('')
   lines.push(`- executor: \`${result.executor}\``)
   lines.push(`- provider: \`${result.provider}\``)

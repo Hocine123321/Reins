@@ -48,20 +48,20 @@ describe('the update check', () => {
   it('picks the installer asset for each platform and architecture', () => {
     const assets = parseReleaseAssets({
       assets: [
-        { name: 'HarnessLab-0.1.0-x86_64.AppImage', browser_download_url: 'https://x/a.AppImage', size: 100 },
-        { name: 'HarnessLab-0.1.0-amd64.deb', browser_download_url: 'https://x/a.deb', size: 90 },
-        { name: 'HarnessLab-0.1.0-x64.exe', browser_download_url: 'https://x/a.exe', size: 80 },
-        { name: 'HarnessLab-0.1.0-arm64.dmg', browser_download_url: 'https://x/a-arm.dmg' },
-        { name: 'HarnessLab-0.1.0-x64.dmg', browser_download_url: 'https://x/a-x64.dmg' },
+        { name: 'Reins-0.1.0-x86_64.AppImage', browser_download_url: 'https://x/a.AppImage', size: 100 },
+        { name: 'Reins-0.1.0-amd64.deb', browser_download_url: 'https://x/a.deb', size: 90 },
+        { name: 'Reins-0.1.0-x64.exe', browser_download_url: 'https://x/a.exe', size: 80 },
+        { name: 'Reins-0.1.0-arm64.dmg', browser_download_url: 'https://x/a-arm.dmg' },
+        { name: 'Reins-0.1.0-x64.dmg', browser_download_url: 'https://x/a-x64.dmg' },
         { name: '', browser_download_url: 'https://x/empty' }
       ]
     })
     expect(assets).toHaveLength(5)
 
-    expect(pickAsset(assets, 'win32', 'x64')?.name).toBe('HarnessLab-0.1.0-x64.exe')
-    expect(pickAsset(assets, 'darwin', 'arm64')?.name).toBe('HarnessLab-0.1.0-arm64.dmg')
-    expect(pickAsset(assets, 'darwin', 'x64')?.name).toBe('HarnessLab-0.1.0-x64.dmg')
-    expect(pickAsset(assets, 'linux', 'x64')?.name).toBe('HarnessLab-0.1.0-x86_64.AppImage')
+    expect(pickAsset(assets, 'win32', 'x64')?.name).toBe('Reins-0.1.0-x64.exe')
+    expect(pickAsset(assets, 'darwin', 'arm64')?.name).toBe('Reins-0.1.0-arm64.dmg')
+    expect(pickAsset(assets, 'darwin', 'x64')?.name).toBe('Reins-0.1.0-x64.dmg')
+    expect(pickAsset(assets, 'linux', 'x64')?.name).toBe('Reins-0.1.0-x86_64.AppImage')
     expect(pickAsset(assets.slice(0, 2), 'win32', 'x64')).toBeNull()
     expect(parseReleaseAssets({})).toEqual([])
   })

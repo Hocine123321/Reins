@@ -53,7 +53,7 @@ export function App(): React.ReactElement {
   /** True once the first-run screen is done — the only thing this app stores on disk. */
   const [onboarded, setOnboarded] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('harness-lab.onboarded') === '1'
+      return localStorage.getItem('reins.onboarded') === '1'
     } catch {
       return false
     }
@@ -178,13 +178,13 @@ export function App(): React.ReactElement {
     // asks the rolling release whether it is the same build.
     if (!onboarded) setEngine('openrouter')
     let alive = true
-    void window.harnessLab
+    void window.reins
       .nativeDesktop()
       .then((id) => {
         if (alive) setDesktop((current) => (current === 'fixture' ? id : current))
       })
       .catch(() => undefined)
-    void window.harnessLab
+    void window.reins
       .checkUpdate()
       .then((state) => {
         if (alive) setUpdate(state)
@@ -197,12 +197,12 @@ export function App(): React.ReactElement {
 
   useEffect(() => {
     // The bytes arriving while the installer downloads, from the main process.
-    return window.harnessLab.onUpdateProgress((data) => setDownloadProgress(data))
+    return window.reins.onUpdateProgress((data) => setDownloadProgress(data))
   }, [])
 
   useEffect(() => {
     let alive = true
-    void window.harnessLab
+    void window.reins
       .subscriptions()
       .then((list) => {
         if (alive) setSubscriptions(list)
@@ -332,11 +332,11 @@ export function App(): React.ReactElement {
   }, [run, tasks])
 
   const openPrivacy = useCallback((kind: 'accessibility' | 'screen-recording') => {
-    void window.harnessLab.openPrivacy(kind)
+    void window.reins.openPrivacy(kind)
   }, [])
 
   const openRelease = useCallback(() => {
-    void window.harnessLab.openRelease()
+    void window.reins.openRelease()
   }, [])
 
   /** One click: download the release's installer for this platform and open it. */
@@ -345,7 +345,7 @@ export function App(): React.ReactElement {
     setDownload(null)
     setDownloadProgress(null)
     setDownloading(true)
-    void window.harnessLab
+    void window.reins
       .downloadUpdate()
       .then((result) => setDownload(result))
       .catch((err) =>
@@ -362,7 +362,7 @@ export function App(): React.ReactElement {
   const finishOnboarding = useCallback(
     (first: boolean) => {
       try {
-        localStorage.setItem('harness-lab.onboarded', '1')
+        localStorage.setItem('reins.onboarded', '1')
       } catch {
         // Storage can be refused; the screen is then shown again next launch.
       }
@@ -390,7 +390,7 @@ export function App(): React.ReactElement {
     <div className="app">
       <nav className="sidebar">
         <div className="brand">
-          Harness Lab
+          Reins
           <small>does the harness finish the job?</small>
         </div>
         {onboarded &&

@@ -101,7 +101,7 @@ export class MacExecutor implements Executor {
 
   private ensureHelper(): DesktopHelper {
     if (this.helper !== null) return this.helper
-    const path = join(tmpdir(), `harness-lab-jxa-${process.pid}-${scripts++}.js`)
+    const path = join(tmpdir(), `reins-jxa-${process.pid}-${scripts++}.js`)
     this.helper = new DesktopHelper({
       command: 'osascript',
       args: ['-l', 'JavaScript', path],
@@ -166,7 +166,7 @@ export class MacExecutor implements Executor {
       })
       if (!probe.screen) {
         problems.push(
-          'Screen Recording is not granted to the app that runs osascript (Harness Lab, or the terminal in the console) — without it a capture shows the wallpaper only'
+          'Screen Recording is not granted to the app that runs osascript (Reins, or the terminal in the console) — without it a capture shows the wallpaper only'
         )
       }
 
@@ -179,7 +179,7 @@ export class MacExecutor implements Executor {
       })
       if (!probe.ax) {
         problems.push(
-          'Accessibility is not granted to the app that runs osascript (Harness Lab, or the terminal in the console) — clicks and keys posted without it are dropped'
+          'Accessibility is not granted to the app that runs osascript (Reins, or the terminal in the console) — clicks and keys posted without it are dropped'
         )
       }
     }
@@ -421,7 +421,7 @@ export class MacExecutor implements Executor {
 
   /** One frame: screencapture writes a PNG of the main display, and the PNG header is its size. */
   private async capture(): Promise<{ buffer: Buffer; width: number; height: number }> {
-    const path = join(tmpdir(), `harness-lab-mac-${process.pid}-${shots++}.png`)
+    const path = join(tmpdir(), `reins-mac-${process.pid}-${shots++}.png`)
     try {
       await runTool('screencapture', ['-x', '-m', '-t', 'png', path], 20_000)
       let buffer: Buffer

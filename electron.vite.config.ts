@@ -6,7 +6,7 @@ const root = __dirname
 // The commit this build is made from — stamped into main so the app can tell
 // whether the rolling release is a different build. A build run from source
 // has no commit and says 'dev'.
-const buildSha = process.env['HARNESS_BUILD_SHA'] ?? 'dev'
+const buildSha = process.env['REINS_BUILD_SHA'] ?? 'dev'
 
 export default defineConfig({
   main: {

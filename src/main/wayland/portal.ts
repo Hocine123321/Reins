@@ -149,7 +149,7 @@ let tokenCounter = 0
 
 function nextToken(): string {
   tokenCounter += 1
-  return `harnesslab${process.pid}${tokenCounter}`
+  return `reins${process.pid}${tokenCounter}`
 }
 
 /**

@@ -66,7 +66,7 @@ export function parseMacProbe(text: string): MacProbe | null {
  */
 export function probeScript(): string {
   return [
-    `// harness-probe`,
+    `// reins-probe`,
     `ObjC.import('ApplicationServices')`,
     `ObjC.import('CoreGraphics')`,
     `function run() {`,
@@ -97,7 +97,7 @@ function jsString(text: string): string {
 /** Typed text goes through System Events, which follows the keyboard layout. */
 export function typeScript(text: string): string {
   return [
-    `// harness-type`,
+    `// reins-type`,
     `function run() {`,
     `  var se = Application('System Events')`,
     `  se.keystroke(${jsString(text)})`,
@@ -108,7 +108,7 @@ export function typeScript(text: string): string {
 /** One key chord as a CGEvent key press and release, with the modifier flag bits. */
 export function keyScript(code: number, flags: number): string {
   return [
-    `// harness-key`,
+    `// reins-key`,
     `ObjC.import('CoreGraphics')`,
     `function run() {`,
     `  var flags = ${flags}`,
@@ -125,7 +125,7 @@ export function keyScript(code: number, flags: number): string {
 /** Release: every modifier key up, every mouse button up, where the pointer is. */
 export function releaseScript(): string {
   return [
-    `// harness-release`,
+    `// reins-release`,
     `ObjC.import('CoreGraphics')`,
     `function run() {`,
     `  var mods = [55, 56, 58, 59]`,
@@ -182,7 +182,7 @@ function buttonOf(button: string): { down: string; up: string; button: string } 
  */
 export function mouseScript(plan: MousePlan): string {
   const lines = [
-    `// harness-mouse`,
+    `// reins-mouse`,
     `ObjC.import('CoreGraphics')`,
     `function run() {`,
     `  function post(type, x, y, button) {`,
@@ -295,7 +295,7 @@ export function isMouse(call: InputCall): boolean {
  */
 export function daemonScript(): string {
   return [
-    `// harness-daemon`,
+    `// reins-daemon`,
     `ObjC.import('AppKit')`,
     `ObjC.import('ApplicationServices')`,
     `ObjC.import('CoreGraphics')`,

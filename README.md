@@ -1,4 +1,4 @@
-# Harness Lab
+# Reins
 
 An Electron app for Linux that measures one thing: **does a task ledger and an independent verifier make a computer-use agent actually finish the job?**
 
@@ -22,29 +22,29 @@ CI does this on every push. Open the **Actions** tab, pick the latest *CI* run, 
 
 - unit tests for the DSL, the ledger's refusals, the prompt bands and the fixture;
 - the whole 20-task suite scored headless, **twice**, compared by digest — a moving digest fails the run;
-- `dist/report.md` attached as the **harness-lab-report** artifact.
+- `dist/report.md` attached as the **reins-report** artifact.
 
 That artifact is the first real answer: baseline and harness side by side, per task, with evidence.
 
 ### 2. The app itself
 
-Every push to `main` publishes a rolling build to the **[latest release](https://github.com/Hocine123321/harness-lab/releases/tag/latest)**, which needs no login to download:
+Every push to `main` publishes a rolling build to the **[latest release](https://github.com/Hocine123321/reins/releases/tag/latest)**, which needs no login to download:
 
 ```bash
 # Linux — AppImage or .deb
-wget https://github.com/Hocine123321/harness-lab/releases/latest/download/HarnessLab-0.1.0-x86_64.AppImage
-chmod +x HarnessLab-0.1.0-x86_64.AppImage
-./HarnessLab-0.1.0-x86_64.AppImage
+wget https://github.com/Hocine123321/reins/releases/latest/download/Reins-0.1.0-x86_64.AppImage
+chmod +x Reins-0.1.0-x86_64.AppImage
+./Reins-0.1.0-x86_64.AppImage
 
 # or, Debian/Ubuntu
-wget https://github.com/Hocine123321/harness-lab/releases/latest/download/HarnessLab-0.1.0-amd64.deb
-sudo apt install ./HarnessLab-0.1.0-amd64.deb
+wget https://github.com/Hocine123321/reins/releases/latest/download/Reins-0.1.0-amd64.deb
+sudo apt install ./Reins-0.1.0-amd64.deb
 
 # Windows (x64)
-wget https://github.com/Hocine123321/harness-lab/releases/latest/download/HarnessLab-0.1.0-x64.exe
+wget https://github.com/Hocine123321/reins/releases/latest/download/Reins-0.1.0-x64.exe
 
-# macOS (Apple silicon; also HarnessLab-0.1.0-x64.dmg)
-wget https://github.com/Hocine123321/harness-lab/releases/latest/download/HarnessLab-0.1.0-arm64.dmg
+# macOS (Apple silicon; also Reins-0.1.0-x64.dmg)
+wget https://github.com/Hocine123321/reins/releases/latest/download/Reins-0.1.0-arm64.dmg
 ```
 
 The installers are attached to the release as plain files — not zipped, and no login needed. The CI run does not keep its own copy.
@@ -84,15 +84,15 @@ pnpm dev                                     # level 2, in mock mode
 The first slice of the full app is in the console:
 
 ```bash
-HARNESS_OPENROUTER_KEY=sk-or-… pnpm mission "put the Q1 numbers in column B"
+REINS_OPENROUTER_KEY=sk-or-… pnpm mission "put the Q1 numbers in column B"
 
 # or on a local endpoint, with no key at all
-HARNESS_LOCAL_URL=http://localhost:11434/v1 \
-HARNESS_LOCAL_MODELS="qwen3.5:9b,qwen3.5-35b-a3b,qwen3.5-0.8b" \
+REINS_LOCAL_URL=http://localhost:11434/v1 \
+REINS_LOCAL_MODELS="qwen3.5:9b,qwen3.5-35b-a3b,qwen3.5-0.8b" \
 pnpm mission "put the Q1 numbers in column B"
 ```
 
-It runs the same loop on this machine's desktop — X11 on Linux, Windows on Windows, macOS on the Mac — planner, bands, ledger, streaming, verifier — fed a goal you typed instead of one of the twenty fixture tasks. The verifier's verdict ends it: `done`, `failed`, or `unverified` when no verifier ran. The mission, its routing (`worker · verifier · decider`), and any failover are written to `~/.harness-lab/missions/` (or `HARNESS_MISSIONS_DIR`). With both the key and the local endpoint set, OpenRouter answers first and the local endpoint takes over when a call fails.
+It runs the same loop on this machine's desktop — X11 on Linux, Windows on Windows, macOS on the Mac — planner, bands, ledger, streaming, verifier — fed a goal you typed instead of one of the twenty fixture tasks. The verifier's verdict ends it: `done`, `failed`, or `unverified` when no verifier ran. The mission, its routing (`worker · verifier · decider`), and any failover are written to `~/.reins/missions/` (or `REINS_MISSIONS_DIR`). With both the key and the local endpoint set, OpenRouter answers first and the local endpoint takes over when a call fails.
 
 **The mission window** opens next to the lab window: a goal field, Start, the live screen, the ledger, the steps and the verdict, and the missions on disk in the sidebar. It has the same **Brain** and **Routing** as the Run tab — an OpenRouter key or a local endpoint, an optional fallback, and a model per tier — and a finished mission names the routing it ran with and the providers that answered when a call failed over. Escape stops a running mission and Pause/Resume holds it between steps — nothing is spent while paused.
 
@@ -106,7 +106,7 @@ It runs the same loop on this machine's desktop — X11 on Linux, Windows on Win
 
 **Privacy: pixels never persist.** A saved mission keeps the goal, the actions, the ledger, the verdict, the cost and a short text summary of what was on screen (`screenSummary`) — not the frames. Frames stay in memory for replay within the session; the JSON on disk contains no `data:image`.
 
-**A comparable benchmark: the OSWorld adapter.** `pnpm osworld <tasks.json>` reads OSWorld task JSON (one task or an array), runs each task's instruction through the mission loop on this machine's desktop, scores it with OSWorld's own evaluator when `HARNESS_OSWORLD_EVALUATE` names the command to run (exit 0 is a pass; otherwise the mission verifier stands in), and prints a report with completion, median task time, p50/p95 step latency and cost per interactive hour — the numbers OpenAI reported, beside the fixture's deterministic `pnpm score`. `HARNESS_OSWORLD_TASK`, `HARNESS_OSWORLD_LIMIT` and `HARNESS_OSWORLD_REPORT` narrow the run and save the report.
+**A comparable benchmark: the OSWorld adapter.** `pnpm osworld <tasks.json>` reads OSWorld task JSON (one task or an array), runs each task's instruction through the mission loop on this machine's desktop, scores it with OSWorld's own evaluator when `REINS_OSWORLD_EVALUATE` names the command to run (exit 0 is a pass; otherwise the mission verifier stands in), and prints a report with completion, median task time, p50/p95 step latency and cost per interactive hour — the numbers OpenAI reported, beside the fixture's deterministic `pnpm score`. `REINS_OSWORLD_TASK`, `REINS_OSWORLD_LIMIT` and `REINS_OSWORLD_REPORT` narrow the run and save the report.
 
 ## What is measured
 
@@ -185,7 +185,7 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 
 **A local endpoint is trusted with what you tell it, and its vision is declared, not detected.** The screen — and the key, if one is set — goes to the local endpoint's URL, so loopback may be plain http and any other host must be https; the request is sent with `redirect: 'error'` so a redirect cannot carry the screen to an unnamed address, and a URL with a username or password is refused because it is shown on screen. Whether the local models can read a screenshot is a checkbox, not a probe: unchecked, they are routed the text-only tiers only, and a frame-carrying call with no vision route is refused in plain words. There is no `/responses` and no `/decisions` on the local endpoint, so the decider's bounded question goes through `/chat/completions` with a cap of 8 tokens. A server that ignores `stream` still answers — its text is handed over in one piece — and a stream that sends no usage is recorded with no tokens, never an invented count. **A run that failed over is priced at the primary model's rate:** the runtime prices each call by the tier's model on the first route, so tokens the local endpoint answered are counted at the OpenRouter model's price rather than at zero — the cost of a failover run is an upper bound, not a bill.
 
-**The macOS executor captures with `screencapture`, not `ScreenCaptureKit`, and has not been run on a Mac from here.** `ScreenCaptureKit` needs a compiled Swift helper; a stock `osascript` has no route to it, so the frame comes from the system's `screencapture` (the main display only, in pixels) and the capability report says so — `ScreenCaptureKit` is the upgrade if a frame is ever needed from one window or from the full virtual screen. The model works from the main display's pixels; each coordinate is divided by the measured scale (2× on Retina) before `CGEvent` posts it in points, so the frame and the clicks share one space. The app that runs `osascript` — Harness Lab, or the terminal in the console — needs Accessibility (for `CGEvent`) and Screen Recording (for `screencapture`) granted in System Settings; without them the capability report names the missing one instead of letting clicks silently drop. Typed text goes through System Events and the first keystroke may ask to control it. **The helper is one long-lived osascript process** answering JSON lines over stdin/stdout; the AX element walk is best-effort and returns an empty list if the tree cannot be read, in which case the agent works from pixels. The platform, permission, capture, input, element and idle checks are unit-tested through a fake osascript daemon and `screencapture`; the real Quartz and AX calls are what the first run on a Mac proves.
+**The macOS executor captures with `screencapture`, not `ScreenCaptureKit`, and has not been run on a Mac from here.** `ScreenCaptureKit` needs a compiled Swift helper; a stock `osascript` has no route to it, so the frame comes from the system's `screencapture` (the main display only, in pixels) and the capability report says so — `ScreenCaptureKit` is the upgrade if a frame is ever needed from one window or from the full virtual screen. The model works from the main display's pixels; each coordinate is divided by the measured scale (2× on Retina) before `CGEvent` posts it in points, so the frame and the clicks share one space. The app that runs `osascript` — Reins, or the terminal in the console — needs Accessibility (for `CGEvent`) and Screen Recording (for `screencapture`) granted in System Settings; without them the capability report names the missing one instead of letting clicks silently drop. Typed text goes through System Events and the first keystroke may ask to control it. **The helper is one long-lived osascript process** answering JSON lines over stdin/stdout; the AX element walk is best-effort and returns an empty list if the tree cannot be read, in which case the agent works from pixels. The platform, permission, capture, input, element and idle checks are unit-tested through a fake osascript daemon and `screencapture`; the real Quartz and AX calls are what the first run on a Mac proves.
 
 **Nothing in this Skydive-parity pass has been compiled or run from the workspace it was written in.** There is no shell, no Electron and no real desktop there: the typecheck, unit tests, launch check and installers run in CI, and the numbers — p50/p95, task time, cost per interactive hour, OSWorld completion — are targets until a real desktop and a real model produce them. The two things this pass deliberately does not have: the system-wide stop shortcut and the per-run budget field in the app (both are still pending roadmap items), and teach-once macros.
 

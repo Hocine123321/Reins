@@ -17,19 +17,19 @@ export function parseLocalModels(raw: string): Models {
 /**
  * The brain a headless script runs on, read from the environment:
  *
- *   HARNESS_OPENROUTER_KEY=…
- *   HARNESS_LOCAL_URL=http://localhost:11434/v1
- *   HARNESS_LOCAL_MODELS="worker,verifier,decider"
+ *   REINS_OPENROUTER_KEY=…
+ *   REINS_LOCAL_URL=http://localhost:11434/v1
+ *   REINS_LOCAL_MODELS="worker,verifier,decider"
  *
  * With only a key it runs on OpenRouter; with only a local URL it makes no
  * OpenRouter request at all; with both and local models, OpenRouter answers
  * first and the local endpoint takes over when a call fails.
  */
 export function brainFromEnv(env: NodeJS.ProcessEnv = process.env): EnvBrain {
-  const key = (env['HARNESS_OPENROUTER_KEY'] ?? '').trim()
-  const localUrl = (env['HARNESS_LOCAL_URL'] ?? '').trim()
+  const key = (env['REINS_OPENROUTER_KEY'] ?? '').trim()
+  const localUrl = (env['REINS_LOCAL_URL'] ?? '').trim()
   const localModels =
-    localUrl === '' ? { ...NO_MODELS } : parseLocalModels(env['HARNESS_LOCAL_MODELS'] ?? '')
+    localUrl === '' ? { ...NO_MODELS } : parseLocalModels(env['REINS_LOCAL_MODELS'] ?? '')
   const anyLocal =
     localModels.worker.trim() !== '' ||
     localModels.verifier.trim() !== '' ||
@@ -42,14 +42,14 @@ export function brainFromEnv(env: NodeJS.ProcessEnv = process.env): EnvBrain {
     fallback: key !== '' && localUrl !== '' && anyLocal,
     models: { ...DEFAULT_MODELS },
     localModels,
-    localVision: (env['HARNESS_LOCAL_VISION'] ?? '1') !== '0'
+    localVision: (env['REINS_LOCAL_VISION'] ?? '1') !== '0'
   }
 
   if (key === '' && localUrl === '') {
     return {
       choice,
       problem:
-        'Set HARNESS_OPENROUTER_KEY, or HARNESS_LOCAL_URL with HARNESS_LOCAL_MODELS="worker,verifier,decider".'
+        'Set REINS_OPENROUTER_KEY, or REINS_LOCAL_URL with REINS_LOCAL_MODELS="worker,verifier,decider".'
     }
   }
   return { choice, problem: brainProblem(choice) }

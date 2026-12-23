@@ -402,7 +402,7 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
       <h2>Report</h2>
       <div className="card">
         <div className="row" style={{ marginBottom: 10 }}>
-          <button className="ghost" onClick={() => download('harness-lab-report.md', report)}>
+          <button className="ghost" onClick={() => download('reins-report.md', report)}>
             Download Markdown
           </button>
         </div>

@@ -46,7 +46,7 @@ const portalCast: ScreenCast = {
   frame: async (session) => {
     const stream = session.streams[0]
     if (!stream) throw new Error('the screen cast has no stream')
-    const path = join(tmpdir(), `harness-lab-wayland-${process.pid}-${counter++}.png`)
+    const path = join(tmpdir(), `reins-wayland-${process.pid}-${counter++}.png`)
     await captureFrame(stream.node, path)
     const buffer = await readFile(path)
     await unlink(path).catch(() => undefined)

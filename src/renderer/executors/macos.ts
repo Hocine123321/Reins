@@ -28,16 +28,16 @@ export class MacProxyExecutor implements Executor {
   }
 
   async capability(): Promise<ExecutorCapability> {
-    return window.harnessLab.macosCapability()
+    return window.reins.macosCapability()
   }
 
   async reset(taskId: string): Promise<void> {
     this.task = taskById(taskId)
-    await window.harnessLab.macosReset(taskId)
+    await window.reins.macosReset(taskId)
   }
 
   async screenshot(): Promise<Screenshot> {
-    return window.harnessLab.macosScreenshot()
+    return window.reins.macosScreenshot()
   }
 
   async elements(): Promise<Element[]> {
@@ -46,18 +46,18 @@ export class MacProxyExecutor implements Executor {
   }
 
   async act(cmd: Command): Promise<ActResult> {
-    return window.harnessLab.macosAct(cmd)
+    return window.reins.macosAct(cmd)
   }
 
   async snapshot(): Promise<unknown> {
-    return window.harnessLab.macosSnapshot()
+    return window.reins.macosSnapshot()
   }
 
   async describe(): Promise<string> {
-    return window.harnessLab.macosDescribe()
+    return window.reins.macosDescribe()
   }
 
   async stats(): Promise<{ noChangeClicks: number; interrupts: number }> {
-    return window.harnessLab.macosStats()
+    return window.reins.macosStats()
   }
 }

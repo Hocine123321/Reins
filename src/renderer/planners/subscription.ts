@@ -18,6 +18,6 @@ export class SubscriptionPlanner implements Planner {
   }
 
   async plan(goal: string): Promise<string> {
-    return window.harnessLab.subscriptionPlan(this.subscription, goal)
+    return window.reins.subscriptionPlan(this.subscription, goal)
   }
 }

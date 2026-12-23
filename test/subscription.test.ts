@@ -53,7 +53,7 @@ async function installFakeCli(
   name: string,
   script: (dir: string) => string
 ): Promise<{ dir: string; saved: string | undefined }> {
-  const dir = await mkdtemp(join(tmpdir(), 'harness-lab-cli-'))
+  const dir = await mkdtemp(join(tmpdir(), 'reins-cli-'))
   const bin = join(dir, name)
   await writeFile(bin, script(dir), 'utf8')
   await chmod(bin, 0o755)

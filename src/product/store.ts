@@ -10,7 +10,7 @@ import type { Mission } from './mission'
  * does, and a run you cannot re-open is a run you cannot check.
  */
 export function missionDir(): string {
-  return process.env.HARNESS_MISSIONS_DIR ?? join(homedir(), '.harness-lab', 'missions')
+  return process.env.REINS_MISSIONS_DIR ?? join(homedir(), '.reins', 'missions')
 }
 
 /**

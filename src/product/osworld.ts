@@ -98,7 +98,7 @@ export function renderBenchmarkMarkdown(
   meta: BenchmarkMeta
 ): string {
   const lines: string[] = []
-  lines.push('# Harness Lab — OSWorld 2.1 run')
+  lines.push('# Reins — OSWorld 2.1 run')
   lines.push('')
   lines.push(`- executor: \`${meta.executor}\``)
   lines.push(`- provider: \`${meta.provider}\``)

@@ -15,11 +15,11 @@ import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/update
 /**
  * The part of the preload bridge the renderer uses.
  *
- * Declared once: two `Window.harnessLab` declarations with different shapes do
+ * Declared once: two `Window.reins` declarations with different shapes do
  * not merge, one silently replaces the other and a method is then missing from
  * the type the renderer sees.
  */
-export interface HarnessBridge {
+export interface ReinsBridge {
   x11Capability: () => Promise<ExecutorCapability>
   x11Reset: (taskId: string) => Promise<boolean>
   x11Screenshot: () => Promise<Screenshot>
@@ -75,6 +75,6 @@ export interface HarnessBridge {
 
 declare global {
   interface Window {
-    harnessLab: HarnessBridge
+    reins: ReinsBridge
   }
 }

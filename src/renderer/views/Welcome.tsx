@@ -70,7 +70,7 @@ export function Welcome({
 
   return (
     <>
-      <h1>Harness Lab</h1>
+      <h1>Reins</h1>
       <p className="lede">
         Three things and it is ready: the brain, the desktop, and what the desktop needs. The key stays in memory;
         the only thing kept on disk is this screen&apos;s “done” mark.

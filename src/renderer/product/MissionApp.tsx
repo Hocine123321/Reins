@@ -47,7 +47,7 @@ export function MissionApp(): React.ReactElement {
 
   const refreshHistory = useCallback(async () => {
     try {
-      setHistory(await window.harnessLab.missionList())
+      setHistory(await window.reins.missionList())
     } catch {
       // History is a convenience; the window still works without it.
     }
@@ -81,7 +81,7 @@ export function MissionApp(): React.ReactElement {
   }, [choice.engine, choice.apiKey, choice.fallback, choice.localUrl])
 
   useEffect(() => {
-    return window.harnessLab.onMissionEvent((event: MissionEvent) => {
+    return window.reins.onMissionEvent((event: MissionEvent) => {
       if (event.type === 'step') setSteps((prev) => [...prev, event.step])
       else if (event.type === 'shot') setScreen(event.dataUrl)
       else if (event.type === 'confirm') {
@@ -122,7 +122,7 @@ export function MissionApp(): React.ReactElement {
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape' && running) {
-        void window.harnessLab.missionStop()
+        void window.reins.missionStop()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -136,7 +136,7 @@ export function MissionApp(): React.ReactElement {
     setMission(null)
     setScreen('')
     try {
-      await window.harnessLab.missionStart(goal, choice, guide)
+      await window.reins.missionStart(goal, choice, guide)
       setRunning(true)
       setPaused(false)
     } catch (err) {
@@ -150,7 +150,7 @@ export function MissionApp(): React.ReactElement {
   }, [])
 
   const openMission = useCallback(async (id: string) => {
-    const loaded = await window.harnessLab.missionGet(id)
+    const loaded = await window.reins.missionGet(id)
     if (!loaded) return
     setMission(loaded)
     setSteps(loaded.steps)
@@ -164,7 +164,7 @@ export function MissionApp(): React.ReactElement {
     <div className="app">
       <nav className="sidebar">
         <div className="brand">
-          Harness
+          Reins
           <small>does it finish the job?</small>
         </div>
         {history.map((entry) => (
@@ -210,7 +210,7 @@ export function MissionApp(): React.ReactElement {
               <button
                 className="primary"
                 onClick={() => {
-                  void window.harnessLab.missionConfirm(true)
+                  void window.reins.missionConfirm(true)
                   setConfirming(null)
                 }}
               >
@@ -219,7 +219,7 @@ export function MissionApp(): React.ReactElement {
               <button
                 className="ghost"
                 onClick={() => {
-                  void window.harnessLab.missionConfirm(false)
+                  void window.reins.missionConfirm(false)
                   setConfirming(null)
                 }}
               >
@@ -252,13 +252,13 @@ export function MissionApp(): React.ReactElement {
             >
               Start
             </button>
-            <button className="ghost" disabled={!running} onClick={() => void window.harnessLab.missionStop()}>
+            <button className="ghost" disabled={!running} onClick={() => void window.reins.missionStop()}>
               Stop (Esc)
             </button>
             <button
               className="ghost"
               disabled={!running}
-              onClick={() => void window.harnessLab.missionPause().then(setPaused)}
+              onClick={() => void window.reins.missionPause().then(setPaused)}
             >
               {paused ? 'Resume' : 'Pause'}
             </button>

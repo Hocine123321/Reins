@@ -73,7 +73,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: harness-lab-report
+          name: reins-report
           path: |
             dist/report.md
             dist/report.json
@@ -147,7 +147,7 @@ jobs:
         run: pnpm dist:linux
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          HARNESS_BUILD_SHA: ${{ github.sha }}
+          REINS_BUILD_SHA: ${{ github.sha }}
 
       - name: List what came out
         run: ls -la release/
@@ -160,7 +160,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Harness Lab — latest build
+          name: Reins — latest build
           make_latest: 'true'
           fail_on_unmatched_files: true
           body: |
@@ -171,11 +171,11 @@ jobs:
             - **Windows** — the release's `.exe` (x64): run it. Unsigned until the
               signing secrets are set — SmartScreen may ask for "More info → Run
               anyway".
-            - **macOS** — the arm64 or x64 `.dmg`: open it and drag Harness Lab to
+            - **macOS** — the arm64 or x64 `.dmg`: open it and drag Reins to
               Applications. Unsigned until the signing secrets are set — right-click
               → Open, or allow it in System Settings → Privacy & Security.
             - **Linux** — the `.AppImage` (no install, just `chmod +x` and run it) or
-              the `.deb` (`sudo apt install ./HarnessLab-*.deb`).
+              the `.deb` (`sudo apt install ./Reins-*.deb`).
 
             The first run asks for a key (or a local endpoint), explains the
             permissions your desktop needs, and runs the first task.
@@ -214,7 +214,7 @@ jobs:
       - name: Build and package
         run: pnpm dist:win
         env:
-          HARNESS_BUILD_SHA: ${{ github.sha }}
+          REINS_BUILD_SHA: ${{ github.sha }}
           # Empty until the secrets are added — the build is then unsigned.
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -227,7 +227,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Harness Lab — latest build
+          name: Reins — latest build
           make_latest: 'true'
           fail_on_unmatched_files: true
           body: |
@@ -238,11 +238,11 @@ jobs:
             - **Windows** — the release's `.exe` (x64): run it. Unsigned until the
               signing secrets are set — SmartScreen may ask for "More info → Run
               anyway".
-            - **macOS** — the arm64 or x64 `.dmg`: open it and drag Harness Lab to
+            - **macOS** — the arm64 or x64 `.dmg`: open it and drag Reins to
               Applications. Unsigned until the signing secrets are set — right-click
               → Open, or allow it in System Settings → Privacy & Security.
             - **Linux** — the `.AppImage` (no install, just `chmod +x` and run it) or
-              the `.deb` (`sudo apt install ./HarnessLab-*.deb`).
+              the `.deb` (`sudo apt install ./Reins-*.deb`).
 
             The first run asks for a key (or a local endpoint), explains the
             permissions your desktop needs, and runs the first task.
@@ -279,7 +279,7 @@ jobs:
       - name: Build and package
         run: pnpm dist:mac
         env:
-          HARNESS_BUILD_SHA: ${{ github.sha }}
+          REINS_BUILD_SHA: ${{ github.sha }}
           # Empty until the secrets are added — the build is then unsigned.
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -292,7 +292,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Harness Lab — latest build
+          name: Reins — latest build
           make_latest: 'true'
           fail_on_unmatched_files: true
           body: |
@@ -303,11 +303,11 @@ jobs:
             - **Windows** — the release's `.exe` (x64): run it. Unsigned until the
               signing secrets are set — SmartScreen may ask for "More info → Run
               anyway".
-            - **macOS** — the arm64 or x64 `.dmg`: open it and drag Harness Lab to
+            - **macOS** — the arm64 or x64 `.dmg`: open it and drag Reins to
               Applications. Unsigned until the signing secrets are set — right-click
               → Open, or allow it in System Settings → Privacy & Security.
             - **Linux** — the `.AppImage` (no install, just `chmod +x` and run it) or
-              the `.deb` (`sudo apt install ./HarnessLab-*.deb`).
+              the `.deb` (`sudo apt install ./Reins-*.deb`).
 
             The first run asks for a key (or a local endpoint), explains the
             permissions your desktop needs, and runs the first task.

@@ -39,7 +39,7 @@ import type { Command, DesktopId, SubscriptionId } from '../shared/types'
 
 /**
  * The commit this build was made from, stamped in by electron-vite's define
- * from HARNESS_BUILD_SHA. A build run from source says 'dev'.
+ * from REINS_BUILD_SHA. A build run from source says 'dev'.
  */
 declare const __BUILD_SHA__: string
 
@@ -47,8 +47,8 @@ function buildSha(): string {
   return typeof __BUILD_SHA__ === 'string' ? __BUILD_SHA__ : 'dev'
 }
 
-const RELEASE_PAGE = 'https://github.com/Hocine123321/harness-lab/releases/tag/latest'
-const RELEASE_API = 'https://api.github.com/repos/Hocine123321/harness-lab/releases/tags/latest'
+const RELEASE_PAGE = 'https://github.com/Hocine123321/reins/releases/tag/latest'
+const RELEASE_API = 'https://api.github.com/repos/Hocine123321/reins/releases/tags/latest'
 
 const isSmokeTest = process.argv.includes('--smoke')
 
@@ -64,7 +64,7 @@ function createWindow(): void {
     height: 960,
     show: !isSmokeTest,
     backgroundColor: '#0d1117',
-    title: 'Harness Lab',
+    title: 'Reins',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -102,7 +102,7 @@ function createMissionWindow(): void {
     width: 1100,
     height: 860,
     backgroundColor: '#0d1117',
-    title: 'Harness',
+    title: 'Reins',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -250,11 +250,11 @@ ipcMain.handle('subscription:plan', async (_event, id: SubscriptionId, goal: str
 ipcMain.handle('key:set', async (_event, value: string) => {
   // Held in memory only: this is a local measurement tool, not a product, and a
   // key that never touches disk cannot be recovered from disk.
-  process.env['HARNESS_OPENROUTER_KEY'] = value
+  process.env['REINS_OPENROUTER_KEY'] = value
   return true
 })
 
-ipcMain.handle('key:present', async () => (process.env['HARNESS_OPENROUTER_KEY'] ?? '') !== '')
+ipcMain.handle('key:present', async () => (process.env['REINS_OPENROUTER_KEY'] ?? '') !== '')
 
 ipcMain.handle('app:version', async () => app.getVersion())
 
@@ -269,7 +269,7 @@ ipcMain.handle('updates:check', async (): Promise<UpdateState> => {
   if (current === 'dev') return { state: 'dev', current }
   try {
     const res = await fetch(RELEASE_API, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Harness-Lab' }
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Reins' }
     })
     if (!res.ok) {
       return { state: 'unknown', current, detail: `GitHub answered ${res.status}` }
@@ -296,7 +296,7 @@ ipcMain.handle('updates:download', async (event): Promise<UpdateDownload> => {
   }
   try {
     const res = await fetch(RELEASE_API, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Harness-Lab' }
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Reins' }
     })
     if (!res.ok) return { ok: false, detail: `GitHub answered ${res.status} for the release` }
     const json = (await res.json()) as Record<string, unknown>
@@ -306,7 +306,7 @@ ipcMain.handle('updates:download', async (event): Promise<UpdateDownload> => {
     }
 
     const path = join(app.getPath('downloads'), asset.name)
-    const download = await fetch(asset.url, { headers: { 'User-Agent': 'Harness-Lab' } })
+    const download = await fetch(asset.url, { headers: { 'User-Agent': 'Reins' } })
     if (!download.ok || !download.body) {
       return { ok: false, detail: `GitHub answered ${download.status} for ${asset.name}` }
     }
@@ -350,7 +350,7 @@ ipcMain.handle('updates:download', async (event): Promise<UpdateDownload> => {
 
 // Only the release page is opened from the renderer, whatever URL it passes.
 ipcMain.handle('shell:release', async (_event, url: string) => {
-  const target = url.startsWith('https://github.com/Hocine123321/harness-lab/releases')
+  const target = url.startsWith('https://github.com/Hocine123321/reins/releases')
     ? url
     : RELEASE_PAGE
   await shell.openExternal(target)

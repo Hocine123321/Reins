@@ -28,16 +28,16 @@ export class WindowsProxyExecutor implements Executor {
   }
 
   async capability(): Promise<ExecutorCapability> {
-    return window.harnessLab.windowsCapability()
+    return window.reins.windowsCapability()
   }
 
   async reset(taskId: string): Promise<void> {
     this.task = taskById(taskId)
-    await window.harnessLab.windowsReset(taskId)
+    await window.reins.windowsReset(taskId)
   }
 
   async screenshot(): Promise<Screenshot> {
-    return window.harnessLab.windowsScreenshot()
+    return window.reins.windowsScreenshot()
   }
 
   async elements(): Promise<Element[]> {
@@ -46,18 +46,18 @@ export class WindowsProxyExecutor implements Executor {
   }
 
   async act(cmd: Command): Promise<ActResult> {
-    return window.harnessLab.windowsAct(cmd)
+    return window.reins.windowsAct(cmd)
   }
 
   async snapshot(): Promise<unknown> {
-    return window.harnessLab.windowsSnapshot()
+    return window.reins.windowsSnapshot()
   }
 
   async describe(): Promise<string> {
-    return window.harnessLab.windowsDescribe()
+    return window.reins.windowsDescribe()
   }
 
   async stats(): Promise<{ noChangeClicks: number; interrupts: number }> {
-    return window.harnessLab.windowsStats()
+    return window.reins.windowsStats()
   }
 }

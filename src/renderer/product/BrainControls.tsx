@@ -203,7 +203,7 @@ export function RoutingCard({ engine, choice, setChoice, availableModels }: Rout
                   <td>
                     <input
                       type="text"
-                      list="harness-lab-models"
+                      list="reins-models"
                       aria-label={`OpenRouter ${tier} model`}
                       value={choice.models[tier]}
                       spellCheck={false}
@@ -217,7 +217,7 @@ export function RoutingCard({ engine, choice, setChoice, availableModels }: Rout
                   <td>
                     <input
                       type="text"
-                      list="harness-lab-models"
+                      list="reins-models"
                       aria-label={`Local ${tier} model`}
                       value={choice.localModels[tier]}
                       placeholder="e.g. qwen3.5:9b"
@@ -234,7 +234,7 @@ export function RoutingCard({ engine, choice, setChoice, availableModels }: Rout
           </tbody>
         </table>
 
-        <datalist id="harness-lab-models">
+        <datalist id="reins-models">
           {availableModels.map((model) => (
             <option key={model} value={model} />
           ))}

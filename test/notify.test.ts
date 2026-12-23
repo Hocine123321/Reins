@@ -4,12 +4,12 @@ import { missionNotice, oneLine, shouldNotify } from '../src/main/notify'
 describe('the mission-end notification', () => {
   it('puts the status on the title and the goal on one line in the body', () => {
     const done = missionNotice('put the Q1 numbers\nin column B', 'done')
-    expect(done.title).toBe('Harness Lab — mission done')
+    expect(done.title).toBe('Reins — mission done')
     expect(done.body).toBe('put the Q1 numbers in column B')
 
-    expect(missionNotice('do the thing', 'failed').title).toBe('Harness Lab — mission failed')
-    expect(missionNotice('do the thing', 'unverified').title).toBe('Harness Lab — mission unverified')
-    expect(missionNotice('do the thing', 'error').title).toBe('Harness Lab — mission error')
+    expect(missionNotice('do the thing', 'failed').title).toBe('Reins — mission failed')
+    expect(missionNotice('do the thing', 'unverified').title).toBe('Reins — mission unverified')
+    expect(missionNotice('do the thing', 'error').title).toBe('Reins — mission error')
     expect(missionNotice('', 'done').body).toBe('(no goal)')
   })
 

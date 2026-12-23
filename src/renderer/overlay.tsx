@@ -12,7 +12,7 @@ function Overlay(): React.ReactElement | null {
   const [state, setState] = useState<OverlayState>({ annotations: [], width: 1280, height: 800 })
 
   useEffect(() => {
-    return window.harnessLab.onOverlayState((next: OverlayState) => setState(next))
+    return window.reins.onOverlayState((next: OverlayState) => setState(next))
   }, [])
 
   const { annotations, width, height } = state

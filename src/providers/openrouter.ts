@@ -17,8 +17,8 @@ export class OpenRouterProvider implements Provider {
 
   constructor(
     private readonly apiKey: () => string,
-    private readonly appUrl = 'https://github.com/HarnessLab',
-    private readonly appTitle = 'Harness Lab'
+    private readonly appUrl = 'https://github.com/Hocine123321/reins',
+    private readonly appTitle = 'Reins'
   ) {}
 
   private headers(): Record<string, string> {

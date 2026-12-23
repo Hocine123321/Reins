@@ -126,7 +126,7 @@ export function DesktopPicker({
                   : desktop === 'windows'
                     ? 'Every step captures this machine’s virtual screen through GDI CopyFromScreen — the process is per-monitor DPI aware, so the frame and SendInput share one coordinate space in physical pixels. Input goes through SendInput and reaches the signed-in session’s desktop; a UAC prompt or an elevated window ignores it. '
                     : desktop === 'macos'
-                      ? 'Every step captures this machine’s main display with screencapture, in pixels — twice the points on a Retina display — and each coordinate is divided by the measured scale before CGEvent posts it, so a click lands where the model saw the control. Typed text goes through System Events. Accessibility and Screen Recording must be granted to the app that runs osascript — Harness Lab, or the terminal in the console. '
+                      ? 'Every step captures this machine’s main display with screencapture, in pixels — twice the points on a Retina display — and each coordinate is divided by the measured scale before CGEvent posts it, so a click lands where the model saw the control. Typed text goes through System Events. Accessibility and Screen Recording must be granted to the app that runs osascript — Reins, or the terminal in the console. '
                       : 'Every step captures this machine’s screen, and clicks and keys go to whatever window is on top. '}
                 The task predicates read the fixture&apos;s state, so a run here records telemetry and evidence,
                 and the outcome reads “not scored”.

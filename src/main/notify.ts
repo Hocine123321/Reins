@@ -31,7 +31,7 @@ export function oneLine(text: string, max = 120): string {
 /** What the notification says: the status on the title, the goal on one line in the body. */
 export function missionNotice(goal: string, status: MissionEnd): Notice {
   return {
-    title: `Harness Lab — mission ${status}`,
+    title: `Reins — mission ${status}`,
     body: oneLine(goal) || '(no goal)'
   }
 }

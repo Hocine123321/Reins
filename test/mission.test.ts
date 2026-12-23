@@ -96,7 +96,7 @@ describe('a mission', () => {
   })
 
   it('writes a mission to disk and reads it back', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'harness-lab-missions-'))
+    const dir = await mkdtemp(join(tmpdir(), 'reins-missions-'))
     try {
       const mission = createMission('a goal', models)
       const path = await saveMission(mission, dir)
@@ -114,7 +114,7 @@ describe('a mission', () => {
   })
 
   it('saves the mission without its pixels, keeping the summary and the actions', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'harness-lab-missions-'))
+    const dir = await mkdtemp(join(tmpdir(), 'reins-missions-'))
     try {
       const priced = {
         worker: 'anthropic/claude-sonnet-5.5',
