@@ -43,6 +43,14 @@ const api = {
   windowsDescribe: (): Promise<string> => ipcRenderer.invoke('windows:describe'),
   windowsStats: (): Promise<{ noChangeClicks: number; interrupts: number }> =>
     ipcRenderer.invoke('windows:stats'),
+  macosCapability: (): Promise<ExecutorCapability> => ipcRenderer.invoke('macos:capability'),
+  macosReset: (taskId: string): Promise<boolean> => ipcRenderer.invoke('macos:reset', taskId),
+  macosScreenshot: (): Promise<Screenshot> => ipcRenderer.invoke('macos:screenshot'),
+  macosAct: (cmd: Command): Promise<ActResult> => ipcRenderer.invoke('macos:act', cmd),
+  macosSnapshot: (): Promise<unknown> => ipcRenderer.invoke('macos:snapshot'),
+  macosDescribe: (): Promise<string> => ipcRenderer.invoke('macos:describe'),
+  macosStats: (): Promise<{ noChangeClicks: number; interrupts: number }> =>
+    ipcRenderer.invoke('macos:stats'),
   subscriptions: (): Promise<SubscriptionInfo[]> => ipcRenderer.invoke('subscription:check'),
   subscriptionPlan: (id: SubscriptionId, goal: string): Promise<string> =>
     ipcRenderer.invoke('subscription:plan', id, goal),

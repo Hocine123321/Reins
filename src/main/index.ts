@@ -4,6 +4,7 @@ import { renderToDataUrl } from '../renderer/fixture/renderNode'
 import { FixtureExecutor } from './executors/fixture'
 import { LinuxX11Executor } from './executors/linux-x11'
 import { WindowsExecutor } from './executors/windows'
+import { MacExecutor } from './executors/macos'
 import { nativeExecutor } from './executors/native'
 import { LinuxWaylandExecutor } from './wayland/executor'
 import { TASKS } from '../tasks/tasks'
@@ -19,6 +20,7 @@ const isSmokeTest = process.argv.includes('--smoke')
 let window: BrowserWindow | null = null
 const x11 = new LinuxX11Executor()
 const windows = new WindowsExecutor()
+const macos = new MacExecutor()
 const wayland = new LinuxWaylandExecutor()
 
 function createWindow(): void {
@@ -155,6 +157,26 @@ ipcMain.handle('windows:snapshot', async () => windows.snapshot())
 ipcMain.handle('windows:describe', async () => windows.describe())
 
 ipcMain.handle('windows:stats', async () => windows.stats())
+
+// The macOS desktop: osascript's JXA bridge for CGEvent input, and the
+// system's screencapture for the frame. On another platform its capability
+// report says so in plain words instead of failing on the first click.
+ipcMain.handle('macos:capability', async () => macos.capability())
+
+ipcMain.handle('macos:reset', async (_event, taskId: string) => {
+  await macos.reset(taskId)
+  return true
+})
+
+ipcMain.handle('macos:screenshot', async () => macos.screenshot())
+
+ipcMain.handle('macos:act', async (_event, cmd: Command) => macos.act(cmd))
+
+ipcMain.handle('macos:snapshot', async () => macos.snapshot())
+
+ipcMain.handle('macos:describe', async () => macos.describe())
+
+ipcMain.handle('macos:stats', async () => macos.stats())
 
 // The subscription planner runs a CLI the user is already signed in to. It
 // answers the planning call only; no API key is involved.

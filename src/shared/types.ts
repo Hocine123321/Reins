@@ -109,7 +109,7 @@ export interface CapabilityCheck {
 }
 
 export interface ExecutorCapability {
-  kind: 'fixture' | 'x11' | 'wayland' | 'windows' | 'unavailable'
+  kind: 'fixture' | 'x11' | 'wayland' | 'windows' | 'macos' | 'unavailable'
   capture: string
   input: string
   /** Every prerequisite, so the UI can show what was found and what was not. */

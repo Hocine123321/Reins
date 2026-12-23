@@ -16,14 +16,13 @@ import {
   actScript,
   captureScript,
   helperDll,
-  inputCall,
   parseInput,
   parseProbe,
   parseRefusal,
   probeScript,
-  type InputCall,
   type ProbeInfo
 } from '../windows/powershell'
+import { inputCall, type InputCall } from '../input'
 
 let shots = 0
 

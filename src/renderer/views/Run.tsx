@@ -10,8 +10,8 @@ interface Props {
   setChoice: (value: BrainChoice) => void
   /** Why the chosen brain cannot start a run, or null when it can. */
   brainProblem: string | null
-  desktop: 'fixture' | 'x11' | 'wayland' | 'windows'
-  setDesktop: (value: 'fixture' | 'x11' | 'wayland' | 'windows') => void
+  desktop: 'fixture' | 'x11' | 'wayland' | 'windows' | 'macos'
+  setDesktop: (value: 'fixture' | 'x11' | 'wayland' | 'windows' | 'macos') => void
   capability: ExecutorCapability | null
   onRecheck: () => void
   planBrain: PlannerChoice
@@ -54,7 +54,14 @@ export function RunView({
 }: Props): React.ReactElement {
   const desktopReady = desktop === 'fixture' || (capability !== null && capability.problems.length === 0)
   const canStart = !running && desktopReady && (engine === 'mock' || brainProblem === null)
-  const backendName = desktop === 'wayland' ? 'Wayland' : desktop === 'windows' ? 'Windows' : 'X11'
+  const backendName =
+    desktop === 'wayland'
+      ? 'Wayland'
+      : desktop === 'windows'
+        ? 'Windows'
+        : desktop === 'macos'
+          ? 'macOS'
+          : 'X11'
 
   return (
     <>
@@ -94,6 +101,13 @@ export function RunView({
             onClick={() => setDesktop('windows')}
           >
             Windows desktop
+          </button>
+          <button
+            className={desktop === 'macos' ? 'primary' : 'ghost'}
+            disabled={running}
+            onClick={() => setDesktop('macos')}
+          >
+            macOS desktop
           </button>
           {desktop !== 'fixture' && (
             <button className="ghost" disabled={running} onClick={onRecheck}>
@@ -147,7 +161,9 @@ export function RunView({
                   ? 'Frames come from the portal’s screen cast, so the first one shows its share dialog — accept it to start. Input stays on the X11 backend: clicks and keys reach XWayland windows only. '
                   : desktop === 'windows'
                     ? 'Every step captures this machine’s virtual screen through GDI CopyFromScreen — the process is per-monitor DPI aware, so the frame and SendInput share one coordinate space in physical pixels. Input goes through SendInput and reaches the signed-in session’s desktop; a UAC prompt or an elevated window ignores it. '
-                    : 'Every step captures this machine’s screen, and clicks and keys go to whatever window is on top. '}
+                    : desktop === 'macos'
+                      ? 'Every step captures this machine’s main display with screencapture, in pixels — twice the points on a Retina display — and each coordinate is divided by the measured scale before CGEvent posts it, so a click lands where the model saw the control. Typed text goes through System Events. Accessibility and Screen Recording must be granted to the app that runs osascript — Harness Lab, or the terminal in the console. '
+                      : 'Every step captures this machine’s screen, and clicks and keys go to whatever window is on top. '}
                 The task predicates read the fixture&apos;s state, so a run here records telemetry and evidence,
                 and the outcome reads “not scored”.
               </p>

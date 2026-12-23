@@ -38,6 +38,13 @@ export interface HarnessBridge {
   windowsSnapshot: () => Promise<unknown>
   windowsDescribe: () => Promise<string>
   windowsStats: () => Promise<{ noChangeClicks: number; interrupts: number }>
+  macosCapability: () => Promise<ExecutorCapability>
+  macosReset: (taskId: string) => Promise<boolean>
+  macosScreenshot: () => Promise<Screenshot>
+  macosAct: (cmd: Command) => Promise<ActResult>
+  macosSnapshot: () => Promise<unknown>
+  macosDescribe: () => Promise<string>
+  macosStats: () => Promise<{ noChangeClicks: number; interrupts: number }>
   subscriptions: () => Promise<SubscriptionInfo[]>
   subscriptionPlan: (id: SubscriptionId, goal: string) => Promise<string>
   missionList: () => Promise<MissionSummary[]>

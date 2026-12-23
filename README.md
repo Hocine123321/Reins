@@ -79,7 +79,7 @@ HARNESS_LOCAL_MODELS="qwen3.5:9b,qwen3.5-35b-a3b,qwen3.5-0.8b" \
 pnpm mission "put the Q1 numbers in column B"
 ```
 
-It runs the same loop on this machine's desktop — X11 on Linux, Windows on Windows — planner, bands, ledger, streaming, verifier — fed a goal you typed instead of one of the twenty fixture tasks. The verifier's verdict ends it: `done`, `failed`, or `unverified` when no verifier ran. The mission, its routing (`worker · verifier · decider`), and any failover are written to `~/.harness-lab/missions/` (or `HARNESS_MISSIONS_DIR`). With both the key and the local endpoint set, OpenRouter answers first and the local endpoint takes over when a call fails.
+It runs the same loop on this machine's desktop — X11 on Linux, Windows on Windows, macOS on the Mac — planner, bands, ledger, streaming, verifier — fed a goal you typed instead of one of the twenty fixture tasks. The verifier's verdict ends it: `done`, `failed`, or `unverified` when no verifier ran. The mission, its routing (`worker · verifier · decider`), and any failover are written to `~/.harness-lab/missions/` (or `HARNESS_MISSIONS_DIR`). With both the key and the local endpoint set, OpenRouter answers first and the local endpoint takes over when a call fails.
 
 **The mission window** opens next to the lab window: a goal field, Start, the live screen, the ledger, the steps and the verdict, and the missions on disk in the sidebar. It has the same **Brain** and **Routing** as the Run tab — an OpenRouter key or a local endpoint, an optional fallback, and a model per tier — and a finished mission names the routing it ran with and the providers that answered when a call failed over. Escape stops a running mission and Pause/Resume holds it between steps — nothing is spent while paused.
 
@@ -106,18 +106,19 @@ The harness drives a **simulated desktop**: five apps with real internal state (
 
 The same painter draws it in the Electron window and, through `@napi-rs/canvas`, in a headless CI run. That is why `pnpm score` needs no xvfb: only the Electron launch check does.
 
-## The four executors
+## The five executors
 
-`Executor` is the contract the runtime is written against, and there are four implementations:
+`Executor` is the contract the runtime is written against, and there are five implementations:
 
 - **`FixtureExecutor`** — drives the in-app desktop. Deterministic, CI-scorable.
 - **`LinuxX11Executor`** — drives a real X11 desktop through `xdotool` and `import`/`scrot`.
 - **`LinuxWaylandExecutor`** — captures a Wayland desktop through `xdg-desktop-portal`'s screen cast (`gdbus` → PipeWire → `gst-launch-1.0`). Input stays on the X11 backend: `xdotool` over XWayland, which reaches X11 windows only — the capability report says so plainly.
 - **`WindowsExecutor`** — drives a real Windows desktop through Windows PowerShell 5.1, which ships with Windows 10 and 11, so nothing extra has to be installed. The frame is GDI's `CopyFromScreen` over the whole virtual screen; input is `SendInput` (clicks, drags, the wheel, keys, unicode text) from a small C# helper compiled once with `Add-Type` and cached in the temp folder.
+- **`MacExecutor`** — drives a real macOS desktop through tools that ship with macOS: `screencapture` for the frame (the main display, in pixels) and Quartz `CGEvent` through `osascript`'s JXA bridge for mouse, wheel and key chords; typed text goes through System Events' `keystroke`. Image pixels are mapped to points by the measured scale, so a click lands where the model saw the control on a Retina display.
 
 The runtime cannot tell them apart — that is what keeps the harness portable to a real machine.
 
-In the app, **Run → Desktop** picks which one drives the suite. The X11, Wayland and Windows options show their capability report before they will start — capture tool, input tool, display or session — and refuse with a plain-language reason when a prerequisite is missing. While a run is going, the Lab preview shows the frame the executor just captured: the real screen on a real desktop, the cached deterministic render on the fixture. On a real desktop the task predicates cannot read the fixture's state, so the run records the same step telemetry and evidence, and the task's outcome reads **not scored** rather than being mis-scored.
+In the app, **Run → Desktop** picks which one drives the suite. The X11, Wayland, Windows and macOS options show their capability report before they will start — capture tool, input tool, display or session, and the macOS permissions — and refuse with a plain-language reason when a prerequisite is missing. While a run is going, the Lab preview shows the frame the executor just captured: the real screen on a real desktop, the cached deterministic render on the fixture. On a real desktop the task predicates cannot read the fixture's state, so the run records the same step telemetry and evidence, and the task's outcome reads **not scored** rather than being mis-scored.
 
 A real desktop has no element tree, so the screenshot travels with the prompt — in the volatile band, never in the cached prefix — and the model is told to click the coordinates it reads from the frame. The naive baseline gets the same frame, or the comparison would not be fair. The fixture's element list already describes its screen, so no frame is sent there.
 
@@ -159,6 +160,8 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 
 **A local endpoint is trusted with what you tell it, and its vision is declared, not detected.** The screen — and the key, if one is set — goes to the local endpoint's URL, so loopback may be plain http and any other host must be https; the request is sent with `redirect: 'error'` so a redirect cannot carry the screen to an unnamed address, and a URL with a username or password is refused because it is shown on screen. Whether the local models can read a screenshot is a checkbox, not a probe: unchecked, they are routed the text-only tiers only, and a frame-carrying call with no vision route is refused in plain words. There is no `/responses` and no `/decisions` on the local endpoint, so the decider's bounded question goes through `/chat/completions` with a cap of 8 tokens. A server that ignores `stream` still answers — its text is handed over in one piece — and a stream that sends no usage is recorded with no tokens, never an invented count. **A run that failed over is priced at the primary model's rate:** the runtime prices each call by the tier's model on the first route, so tokens the local endpoint answered are counted at the OpenRouter model's price rather than at zero — the cost of a failover run is an upper bound, not a bill.
 
+**The macOS executor captures with `screencapture`, not `ScreenCaptureKit`, and has not been run on a Mac from here.** `ScreenCaptureKit` needs a compiled Swift helper; a stock `osascript` has no route to it, so the frame comes from the system's `screencapture` (the main display only, in pixels) and the capability report says so — `ScreenCaptureKit` is the upgrade if a frame is ever needed from one window or from the full virtual screen. The model works from the main display's pixels; each coordinate is divided by the measured scale (2× on Retina) before `CGEvent` posts it in points, so the frame and the clicks share one space. The app that runs `osascript` — Harness Lab, or the terminal in the console — needs Accessibility (for `CGEvent`) and Screen Recording (for `screencapture`) granted in System Settings; without them the capability report names the missing one instead of letting clicks silently drop. Typed text goes through System Events and the first keystroke may ask to control it. The platform, permission, capture and input checks are unit-tested through fake `osascript` and `screencapture`; the real Quartz calls are what the first run on a Mac proves.
+
 **The Windows executor captures with GDI, not `Windows.Graphics.Capture`, and has not been run on a Windows desktop from here.** `Windows.Graphics.Capture` has no route from a stock PowerShell without WinRT and D3D11 interop in a compiled helper, so the executor takes the frame through GDI's `CopyFromScreen` (made per-monitor DPI aware first, so the frame, the screen bounds and `SendInput` share physical pixels) and the capability report says GDI — `Windows.Graphics.Capture` is the upgrade if GDI returns black frames on hardware-accelerated content. Every call is one short-lived PowerShell process, so an action pays PowerShell's startup and DLL load; the C# helper is compiled once and cached by source hash. Input reaches the signed-in session's desktop only — a UAC prompt or an elevated window ignores `SendInput` — and the frame spans the whole virtual screen, every monitor, with its origin at the virtual screen's top-left corner, which is where the model's coordinates are measured from. The platform, session, PowerShell, capture and input checks are unit-tested through a fake `powershell.exe`; the real Win32 calls (`SendInput`, `CopyFromScreen`, the DPI context) are what the first run on Windows proves.
 
 ## Layout
@@ -166,8 +169,10 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 ```
 src/shared/        types, DSL, prompt bands, ledger (no DOM, no Node: shared by both sides)
 src/renderer/fixture/   the desktop, its painter, and the two renderers
-src/main/executors/     fixture, Linux X11 and the Windows desktop
+src/main/executors/     fixture, Linux X11, Windows and macOS desktops
 src/main/windows/       the PowerShell scripts: the probe, a capture, one SendInput call
+src/main/macos/         the JXA scripts: the probe, a capture, one mouse call, a chord
+src/main/input.ts       the chords and input calls the two desktop executors share
 src/main/wayland/       the xdg-desktop-portal screen cast and its executor
 src/agent/         runtime (harness), baseline, verifier
 src/providers/     local (OpenAI-compatible), mock, OpenRouter, capability router
