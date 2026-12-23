@@ -48,6 +48,14 @@ export interface BandInput {
   now: number
   /** How many trailing steps to include in band 3. */
   window?: number
+  /**
+   * Data URL of the newest frame, in band 4.
+   *
+   * A real desktop has no element tree; the frame is the only view of its
+   * screen, so it is passed with the prompt. On the fixture the element list
+   * already describes the screen and no frame is sent.
+   */
+  frame?: string
 }
 
 export interface PromptBands {
@@ -65,6 +73,16 @@ export interface PromptBands {
    * volatile leaked into the cached region, and every later step pays for it.
    */
   prefixHash: string
+  /** Data URL of the newest frame; only ever in band 4, never in the prefix. */
+  frame?: string
+}
+
+/** What a provider receives: the two text parts, and the frame when there is one. */
+export interface RenderedPrompt {
+  system: string
+  user: string
+  /** Data URL of the newest frame, when the executor gave one. */
+  image?: string
 }
 
 export function buildBands(input: BandInput, previous?: PromptBands): PromptBands {
@@ -85,15 +103,27 @@ export function buildBands(input: BandInput, previous?: PromptBands): PromptBand
 
   const band4 = [
     `NOW: ${new Date(input.now).toISOString()}`,
-    `TARGETS: ${input.elements
-      .map((e) => `#${e.id} ${e.role} "${e.name}" @${e.rect.x},${e.rect.y} ${e.rect.w}x${e.rect.h}`)
-      .join(' | ')}`,
+    input.frame ? 'FRAME: the attached image is the current screen. Read the coordinates from it.' : '',
+    input.elements.length === 0
+      ? 'TARGETS: none — no element tree on this desktop. Read the frame and click the coordinates you see.'
+      : `TARGETS: ${input.elements
+          .map((e) => `#${e.id} ${e.role} "${e.name}" @${e.rect.x},${e.rect.y} ${e.rect.w}x${e.rect.h}`)
+          .join(' | ')}`,
     input.hint.trim() === '' ? 'NEXT: choose one action.' : `NEXT: ${input.hint.trim()}`
-  ].join('\n')
+  ]
+    .filter((line) => line !== '')
+    .join('\n')
 
   const prefixHash = fnv1a(stableStringify({ band1: BAND1_SYSTEM, band2, band3 }))
 
-  return { band1: BAND1_SYSTEM, band2, band3, band4, prefixHash }
+  return {
+    band1: BAND1_SYSTEM,
+    band2,
+    band3,
+    band4,
+    prefixHash,
+    ...(input.frame ? { frame: input.frame } : {})
+  }
 }
 
 /**
@@ -111,10 +141,11 @@ export function prefixSurvived(previous: PromptBands | undefined, current: Promp
 }
 
 /** What a provider actually receives. */
-export function renderPrompt(bands: PromptBands): { system: string; user: string } {
+export function renderPrompt(bands: PromptBands): RenderedPrompt {
   return {
     system: `${bands.band1}\n\n=== TASK STATE ===\n${bands.band2}`,
-    user: `=== HISTORY ===\n${bands.band3 || '(nothing yet)'}\n\n=== NOW ===\n${bands.band4}`
+    user: `=== HISTORY ===\n${bands.band3 || '(nothing yet)'}\n\n=== NOW ===\n${bands.band4}`,
+    ...(bands.frame ? { image: bands.frame } : {})
   }
 }
 
@@ -127,19 +158,24 @@ export function renderNaivePrompt(input: {
   goal: string
   history: string[]
   elements: Element[]
-}): { system: string; user: string } {
+  /** Data URL of the newest frame; sent when the desktop has no element tree. */
+  frame?: string
+}): RenderedPrompt {
   return {
     system: `You control a computer screen. Reply with exactly one command, and nothing else.\n\n${DSL_GRAMMAR}`,
     user: [
       `Goal: ${input.goal}`,
       '',
-      'Controls on screen:',
+      input.elements.length === 0
+        ? 'Controls on screen: none — no element tree on this desktop. Read the attached frame and reply with the coordinates you see.'
+        : 'Controls on screen:',
       ...input.elements.map((e) => `#${e.id} ${e.role} "${e.name}" at ${e.rect.x},${e.rect.y}`),
       '',
       'What has happened so far:',
       ...(input.history.length > 0 ? input.history : ['(nothing yet)']),
       '',
       'Reply with one command.'
-    ].join('\n')
+    ].join('\n'),
+    ...(input.frame ? { image: input.frame } : {})
   }
 }

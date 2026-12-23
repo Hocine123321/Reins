@@ -32,11 +32,20 @@ export class OpenRouterProvider implements Provider {
   }
 
   async complete(model: string, opts: CompleteOptions): Promise<CompleteResult> {
+    // A frame goes as an image part beside the text; without one the user
+    // message stays a plain string.
+    const userContent = opts.image
+      ? [
+          { type: 'input_text', text: opts.user },
+          { type: 'input_image', image_url: opts.image }
+        ]
+      : opts.user
+
     const body = {
       model,
       input: [
         { role: 'system', content: opts.system },
-        { role: 'user', content: opts.user }
+        { role: 'user', content: userContent }
       ],
       max_output_tokens: opts.maxTokens ?? 400,
       stream: Boolean(opts.onDelta)

@@ -42,7 +42,15 @@ export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
     const shot = await executor.screenshot()
     opts.onShot?.(shot)
     const elements = await executor.elements()
-    const prompt = renderNaivePrompt({ goal: task.goal, history, elements })
+    // No element tree means a real desktop: the frame is the screen, and the
+    // naive loop gets it too, or the comparison would not be fair.
+    const frame = elements.length === 0 ? shot.dataUrl : undefined
+    const prompt = renderNaivePrompt({
+      goal: task.goal,
+      history,
+      elements,
+      ...(frame ? { frame } : {})
+    })
 
     const stream = new LineStream()
     const commands: string[] = []
@@ -52,6 +60,7 @@ export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
     const result = await provider.complete(models.worker, {
       system: prompt.system,
       user: prompt.user,
+      ...(prompt.image ? { image: prompt.image } : {}),
       maxTokens: 120
     })
 

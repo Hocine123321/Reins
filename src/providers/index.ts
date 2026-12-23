@@ -3,6 +3,11 @@ import type { TokenUsage } from '../shared/types'
 export interface CompleteOptions {
   system: string
   user: string
+  /**
+   * Data URL of the newest frame — the screenshot the model is acting on.
+   * Absent when the prompt already describes the screen as an element list.
+   */
+  image?: string
   /** Called for each streamed chunk of text, so the executor can act on newlines. */
   onDelta?: (delta: string) => void
   /** Hard cap on output. Small on purpose: the DSL wants a handful of lines. */

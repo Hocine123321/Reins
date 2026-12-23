@@ -58,6 +58,26 @@ describe('prompt bands', () => {
     expect(prefixSurvived(tampered, a)).toBe(false)
   })
 
+  it('keeps the frame out of the cached prefix and attaches it to the prompt', () => {
+    const ledger = createLedger('x')
+    const a = buildBands({ ledger, trajectory: [], elements: [], hint: '', now: 1 })
+    const b = buildBands(
+      { ledger, trajectory: [], elements: [], hint: '', now: 2, frame: 'data:image/png;base64,AAAA' },
+      a
+    )
+    // The frame is volatile: it may not move the prefix hash.
+    expect(b.prefixHash).toBe(a.prefixHash)
+    expect(prefixSurvived(a, b)).toBe(true)
+    expect(b.band4).toContain('FRAME:')
+    expect(renderPrompt(b).image).toBe('data:image/png;base64,AAAA')
+    expect(renderPrompt(a).image).toBeUndefined()
+  })
+
+  it('tells the model there is no element tree when there is none', () => {
+    const bands = buildBands({ ledger: createLedger('x'), trajectory: [], elements: [], hint: '', now: 1 })
+    expect(bands.band4).toContain('no element tree')
+  })
+
   it('keeps the grammar in the cached band, and the frame in the volatile band', () => {
     const ledger = createLedger('x')
     const bands = buildBands({ ledger, trajectory: [], elements: [element], hint: '', now: 1 })

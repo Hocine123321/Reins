@@ -150,8 +150,16 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     const elements = await executor.elements()
     const now = Date.now()
 
+    // A real desktop has no element tree: the frame is the only view of its
+    // screen, so it travels with the prompt in the volatile band. On the
+    // fixture the element list already describes the screen.
+    const frame = elements.length === 0 ? shot.dataUrl : undefined
+
     const previous = previousBands
-    const bands = buildBands({ ledger, trajectory, elements, hint, now }, previous)
+    const bands = buildBands(
+      { ledger, trajectory, elements, hint, now, ...(frame ? { frame } : {}) },
+      previous
+    )
     previousBands = bands
     const prompt = renderPrompt(bands)
 
@@ -192,6 +200,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     const result = await provider.complete(models.worker, {
       system: prompt.system,
       user: prompt.user,
+      ...(prompt.image ? { image: prompt.image } : {}),
       maxTokens: 320,
       onDelta: (delta) => {
         for (const cmd of stream.push(delta)) enqueue(cmd)
@@ -294,9 +303,22 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       }
 
       // Repair round: give the agent the shortfall and let it act on it.
+      const repairElements = await executor.elements()
+      const repairShot = await executor.screenshot()
+      opts.onShot?.(repairShot)
+      const repairFrame = repairElements.length === 0 ? repairShot.dataUrl : undefined
+      const repairBands = buildBands({
+        ledger,
+        trajectory,
+        elements: repairElements,
+        hint: '',
+        now: Date.now(),
+        ...(repairFrame ? { frame: repairFrame } : {})
+      })
       const repair = await provider.complete(models.worker, {
-        system: renderPrompt(buildBands({ ledger, trajectory, elements: await executor.elements(), hint: '', now: Date.now() })).system,
+        system: renderPrompt(repairBands).system,
         user: `Verification failed. Still missing:\n${verdict.missing.map((m) => `- ${m}`).join('\n')}\n\nEmit commands to fix exactly these, then "done".`,
+        ...(repairFrame ? { image: repairFrame } : {}),
         maxTokens: 200
       })
       usage = addUsage(usage, repair.usage)

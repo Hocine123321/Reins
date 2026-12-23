@@ -96,6 +96,8 @@ The runtime cannot tell them apart — that is what keeps the harness portable t
 
 In the app, **Run → Desktop** picks which one drives the suite. The X11 option shows its capability report before it will start — capture tool, `xdotool`, `DISPLAY`, session — and refuses with a plain-language reason when a prerequisite is missing. While a run is going, the Lab preview shows the frame the executor just captured: the real screen on X11, the cached deterministic render on the fixture. On a real desktop the task predicates cannot read the fixture's state, so the run records the same step telemetry and evidence, and the task's outcome reads **not scored** rather than being mis-scored.
 
+A real desktop has no element tree, so the screenshot travels with the prompt — in the volatile band, never in the cached prefix — and the model is told to click the coordinates it reads from the frame. The naive baseline gets the same frame, or the comparison would not be fair. The fixture's element list already describes its screen, so no frame is sent there.
+
 **Run → Planner** picks who answers the one planning call: the worker model on the OpenRouter key, or a subscription CLI already signed in on this machine — Claude Code (`claude -p`), Codex CLI (`codex exec`) or OpenCode (`opencode run`). The Run tab shows which CLIs were found on the `PATH`. A subscription answers the planning call **only**: the per-step worker, the verifier and the decider still use the key. With the mock brain the planner is not called. If the planning call fails — from either source — the run falls back to the task's own declared items, as it always did.
 
 ## The twenty tasks
