@@ -63,7 +63,7 @@ function createWindow(): void {
     width: 1440,
     height: 960,
     show: !isSmokeTest,
-    backgroundColor: '#0d1117',
+    backgroundColor: '#000000',
     title: 'Reins',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -101,7 +101,7 @@ function createMissionWindow(): void {
   missionWindow = new BrowserWindow({
     width: 1100,
     height: 860,
-    backgroundColor: '#0d1117',
+    backgroundColor: '#000000',
     title: 'Reins',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

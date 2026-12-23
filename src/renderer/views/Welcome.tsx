@@ -5,6 +5,7 @@ import type { UpdateDownload, UpdateProgress, UpdateState } from '../../main/upd
 import { BrainCard } from '../product/BrainControls'
 import { DesktopPicker, desktopShort } from '../product/DesktopPicker'
 import { UpdateLine } from '../product/UpdateNotice'
+import { ReinsMark } from '../product/ReinsMark'
 
 interface Props {
   engine: 'mock' | 'openrouter' | 'local'
@@ -70,11 +71,14 @@ export function Welcome({
 
   return (
     <>
-      <h1>Reins</h1>
-      <p className="lede">
-        Three things and it is ready: the brain, the desktop, and what the desktop needs. The key stays in memory;
-        the only thing kept on disk is this screen&apos;s “done” mark.
-      </p>
+      <div className="hero">
+        <ReinsMark size={72} />
+        <h1>Reins</h1>
+        <p className="lede">
+          Three things and it is ready: the brain, the desktop, and what the desktop needs. The key stays in memory;
+          the only thing kept on disk is this screen&apos;s “done” mark.
+        </p>
+      </div>
 
       <BrainCard engine={engine} setEngine={setEngine} choice={choice} setChoice={setChoice} />
 

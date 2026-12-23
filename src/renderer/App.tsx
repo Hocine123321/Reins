@@ -28,6 +28,7 @@ import type {
 import type { Ledger } from '../shared/ledger'
 import { Lab } from './views/Lab'
 import { RunView } from './views/Run'
+import { ReinsMark } from './product/ReinsMark'
 import { Results } from './views/Results'
 import { LedgerView } from './views/Ledger'
 import { Telemetry } from './views/Telemetry'
@@ -390,8 +391,11 @@ export function App(): React.ReactElement {
     <div className="app">
       <nav className="sidebar">
         <div className="brand">
-          Reins
-          <small>does the harness finish the job?</small>
+          <ReinsMark size={30} />
+          <span>
+            Reins
+            <small>does the harness finish the job?</small>
+          </span>
         </div>
         {onboarded &&
           (
