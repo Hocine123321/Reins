@@ -4,6 +4,7 @@ import { MockProvider } from '../providers/mock'
 import { FixtureExecutor } from '../main/executors/fixture'
 import { X11ProxyExecutor } from './executors/x11'
 import { WaylandProxyExecutor } from './executors/wayland'
+import { WindowsProxyExecutor } from './executors/windows'
 import { SubscriptionPlanner } from './planners/subscription'
 import { runSuite, type SuiteResult } from '../eval/runner'
 import { renderReportMarkdown } from '../eval/report'
@@ -42,7 +43,7 @@ export function App(): React.ReactElement {
     localModels: { ...NO_MODELS },
     localVision: true
   })
-  const [desktop, setDesktop] = useState<'fixture' | 'x11' | 'wayland'>('fixture')
+  const [desktop, setDesktop] = useState<'fixture' | 'x11' | 'wayland' | 'windows'>('fixture')
   const [capability, setCapability] = useState<ExecutorCapability | null>(null)
   const [planBrain, setPlanBrain] = useState<PlannerChoice>('worker')
   const [subscriptions, setSubscriptions] = useState<SubscriptionInfo[]>([])
@@ -65,8 +66,15 @@ export function App(): React.ReactElement {
   )
   const x11 = useMemo(() => new X11ProxyExecutor(), [])
   const wayland = useMemo(() => new WaylandProxyExecutor(), [])
-  const executor: FixtureExecutor | X11ProxyExecutor | WaylandProxyExecutor =
-    desktop === 'x11' ? x11 : desktop === 'wayland' ? wayland : fixture
+  const windows = useMemo(() => new WindowsProxyExecutor(), [])
+  const executor: FixtureExecutor | X11ProxyExecutor | WaylandProxyExecutor | WindowsProxyExecutor =
+    desktop === 'x11'
+      ? x11
+      : desktop === 'wayland'
+        ? wayland
+        : desktop === 'windows'
+          ? windows
+          : fixture
 
   const provider = useMemo<Provider>(() => {
     if (engine === 'mock') {
@@ -118,7 +126,7 @@ export function App(): React.ReactElement {
   const tasks = TASKS
 
   const refreshCapability = useCallback(async (): Promise<ExecutorCapability | null> => {
-    const backend = desktop === 'wayland' ? wayland : x11
+    const backend = desktop === 'wayland' ? wayland : desktop === 'windows' ? windows : x11
     try {
       const report = await backend.capability()
       setCapability(report)
@@ -127,7 +135,7 @@ export function App(): React.ReactElement {
       setError(err instanceof Error ? err.message : String(err))
       return null
     }
-  }, [desktop, wayland, x11])
+  }, [desktop, wayland, windows, x11])
 
   useEffect(() => {
     // A frame from the other desktop would be a lie in the Lab preview.
@@ -202,7 +210,7 @@ export function App(): React.ReactElement {
       // reason rather than failing halfway with a raw error.
       if (desktop !== 'fixture') {
         const report = await refreshCapability()
-        const name = desktop === 'wayland' ? 'Wayland' : 'X11'
+        const name = desktop === 'wayland' ? 'Wayland' : desktop === 'windows' ? 'Windows' : 'X11'
         if (!report || report.problems.length > 0) {
           setError(
             report
@@ -311,7 +319,13 @@ export function App(): React.ReactElement {
                 ? 'OpenRouter → local fallback'
                 : 'OpenRouter'}
           <br />
-          {desktop === 'fixture' ? 'fixture desktop' : desktop === 'x11' ? 'X11 desktop' : 'Wayland desktop'}
+          {desktop === 'fixture'
+            ? 'fixture desktop'
+            : desktop === 'x11'
+              ? 'X11 desktop'
+              : desktop === 'wayland'
+                ? 'Wayland desktop'
+                : 'Windows desktop'}
         </div>
       </nav>
 

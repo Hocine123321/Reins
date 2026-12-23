@@ -10,8 +10,8 @@ interface Props {
   setChoice: (value: BrainChoice) => void
   /** Why the chosen brain cannot start a run, or null when it can. */
   brainProblem: string | null
-  desktop: 'fixture' | 'x11' | 'wayland'
-  setDesktop: (value: 'fixture' | 'x11' | 'wayland') => void
+  desktop: 'fixture' | 'x11' | 'wayland' | 'windows'
+  setDesktop: (value: 'fixture' | 'x11' | 'wayland' | 'windows') => void
   capability: ExecutorCapability | null
   onRecheck: () => void
   planBrain: PlannerChoice
@@ -54,6 +54,7 @@ export function RunView({
 }: Props): React.ReactElement {
   const desktopReady = desktop === 'fixture' || (capability !== null && capability.problems.length === 0)
   const canStart = !running && desktopReady && (engine === 'mock' || brainProblem === null)
+  const backendName = desktop === 'wayland' ? 'Wayland' : desktop === 'windows' ? 'Windows' : 'X11'
 
   return (
     <>
@@ -87,6 +88,13 @@ export function RunView({
           >
             Wayland desktop (portal)
           </button>
+          <button
+            className={desktop === 'windows' ? 'primary' : 'ghost'}
+            disabled={running}
+            onClick={() => setDesktop('windows')}
+          >
+            Windows desktop
+          </button>
           {desktop !== 'fixture' && (
             <button className="ghost" disabled={running} onClick={onRecheck}>
               Check again
@@ -101,7 +109,7 @@ export function RunView({
           </p>
         ) : capability === null ? (
           <p className="muted" style={{ margin: 0 }}>
-            Checking the {desktop === 'wayland' ? 'Wayland' : 'X11'} backend…
+            Checking the {backendName} backend…
           </p>
         ) : (
           <>
@@ -137,7 +145,9 @@ export function RunView({
               <p className="muted" style={{ marginBottom: 0 }}>
                 {desktop === 'wayland'
                   ? 'Frames come from the portal’s screen cast, so the first one shows its share dialog — accept it to start. Input stays on the X11 backend: clicks and keys reach XWayland windows only. '
-                  : 'Every step captures this machine’s screen, and clicks and keys go to whatever window is on top. '}
+                  : desktop === 'windows'
+                    ? 'Every step captures this machine’s virtual screen through GDI CopyFromScreen — the process is per-monitor DPI aware, so the frame and SendInput share one coordinate space in physical pixels. Input goes through SendInput and reaches the signed-in session’s desktop; a UAC prompt or an elevated window ignores it. '
+                    : 'Every step captures this machine’s screen, and clicks and keys go to whatever window is on top. '}
                 The task predicates read the fixture&apos;s state, so a run here records telemetry and evidence,
                 and the outcome reads “not scored”.
               </p>
@@ -232,13 +242,13 @@ export function RunView({
         )}
         {desktop !== 'fixture' && capability !== null && capability.problems.length > 0 && (
           <p className="muted" style={{ marginBottom: 0 }}>
-            Refused until the {desktop === 'wayland' ? 'Wayland' : 'X11'} prerequisites are met:{' '}
+            Refused until the {backendName} prerequisites are met:{' '}
             {capability.problems[0]}
           </p>
         )}
         {desktop !== 'fixture' && capability === null && (
           <p className="muted" style={{ marginBottom: 0 }}>
-            Waiting for the {desktop === 'wayland' ? 'Wayland' : 'X11'} capability check.
+            Waiting for the {backendName} capability check.
           </p>
         )}
       </div>

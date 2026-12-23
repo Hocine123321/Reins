@@ -31,6 +31,13 @@ export interface HarnessBridge {
   waylandSnapshot: () => Promise<unknown>
   waylandDescribe: () => Promise<string>
   waylandStats: () => Promise<{ noChangeClicks: number; interrupts: number }>
+  windowsCapability: () => Promise<ExecutorCapability>
+  windowsReset: (taskId: string) => Promise<boolean>
+  windowsScreenshot: () => Promise<Screenshot>
+  windowsAct: (cmd: Command) => Promise<ActResult>
+  windowsSnapshot: () => Promise<unknown>
+  windowsDescribe: () => Promise<string>
+  windowsStats: () => Promise<{ noChangeClicks: number; interrupts: number }>
   subscriptions: () => Promise<SubscriptionInfo[]>
   subscriptionPlan: (id: SubscriptionId, goal: string) => Promise<string>
   missionList: () => Promise<MissionSummary[]>

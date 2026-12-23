@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { renderToDataUrl } from '../renderer/fixture/renderNode'
 import { FixtureExecutor } from './executors/fixture'
 import { LinuxX11Executor } from './executors/linux-x11'
+import { WindowsExecutor } from './executors/windows'
+import { nativeExecutor } from './executors/native'
 import { LinuxWaylandExecutor } from './wayland/executor'
 import { TASKS } from '../tasks/tasks'
 import { subscriptionCapability, subscriptionPlan } from './subscription'
@@ -16,6 +18,7 @@ const isSmokeTest = process.argv.includes('--smoke')
 
 let window: BrowserWindow | null = null
 const x11 = new LinuxX11Executor()
+const windows = new WindowsExecutor()
 const wayland = new LinuxWaylandExecutor()
 
 function createWindow(): void {
@@ -133,6 +136,26 @@ ipcMain.handle('wayland:describe', async () => wayland.describe())
 
 ipcMain.handle('wayland:stats', async () => wayland.stats())
 
+// The Windows desktop: PowerShell for the frame (GDI CopyFromScreen, per-monitor
+// DPI aware) and for input (SendInput). On another platform its capability
+// report says so in plain words instead of failing on the first click.
+ipcMain.handle('windows:capability', async () => windows.capability())
+
+ipcMain.handle('windows:reset', async (_event, taskId: string) => {
+  await windows.reset(taskId)
+  return true
+})
+
+ipcMain.handle('windows:screenshot', async () => windows.screenshot())
+
+ipcMain.handle('windows:act', async (_event, cmd: Command) => windows.act(cmd))
+
+ipcMain.handle('windows:snapshot', async () => windows.snapshot())
+
+ipcMain.handle('windows:describe', async () => windows.describe())
+
+ipcMain.handle('windows:stats', async () => windows.stats())
+
 // The subscription planner runs a CLI the user is already signed in to. It
 // answers the planning call only; no API key is involved.
 ipcMain.handle('subscription:check', async () => subscriptionCapability())
@@ -183,10 +206,13 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice)
   const problem = brainProblem(choice)
   if (problem !== null) throw new Error(problem)
 
-  const executor = new LinuxX11Executor()
+  // The desktop of this machine: Windows on Windows, X11 elsewhere for now.
+  const executor = nativeExecutor()
   const capability = await executor.capability()
-  if (capability.kind !== 'x11') {
-    throw new Error(`The X11 desktop is not ready: ${capability.problems.join(' ') || 'unknown reason'}`)
+  if (capability.kind === 'unavailable') {
+    throw new Error(
+      `The desktop is not ready (${executor.label}): ${capability.problems.join(' ') || 'unknown reason'}`
+    )
   }
 
   const models = primaryModels(choice)

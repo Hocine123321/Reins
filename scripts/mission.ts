@@ -15,7 +15,7 @@
  * twenty fixture tasks. The mission, its routing and any failover are written
  * to disk when it ends.
  */
-import { LinuxX11Executor } from '../src/main/executors/linux-x11'
+import { nativeExecutor } from '../src/main/executors/native'
 import { brainProblem, brainProvider, primaryModels, type BrainChoice } from '../src/product/brain'
 import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, NO_MODELS, type Models } from '../src/shared/routing'
 import { createMission } from '../src/product/mission'
@@ -72,10 +72,13 @@ async function main(): Promise<void> {
     return
   }
 
-  const executor = new LinuxX11Executor()
+  // The desktop of this machine: Windows on Windows, X11 elsewhere for now.
+  const executor = nativeExecutor()
   const capability = await executor.capability()
-  if (capability.kind !== 'x11') {
-    console.error(`The X11 desktop is not ready: ${capability.problems.join(' ') || 'unknown reason'}`)
+  if (capability.kind === 'unavailable') {
+    console.error(
+      `The desktop is not ready (${executor.label}): ${capability.problems.join(' ') || 'unknown reason'}`
+    )
     process.exitCode = 1
     return
   }

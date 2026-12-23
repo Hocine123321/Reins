@@ -60,10 +60,11 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
         <span className="mono">{result.digest}</span>
       </p>
 
-      {result.executor === 'x11' && (
+      {result.executor !== 'fixture' && (
         <div className="note">
-          This run drove a real X11 desktop. The task predicates read the fixture&apos;s state, so the pass/fail column
-          reads “not scored” — what this run measured is the step telemetry, not the completion rate.
+          This run drove a real desktop ({result.executor}). The task predicates read the fixture&apos;s state, so
+          the pass/fail column reads “not scored” — what this run measured is the step telemetry, not the completion
+          rate.
         </div>
       )}
 
@@ -332,8 +333,8 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
           <span className="muted">
             {undo.length > 0
               ? `${undo.length} action${undo.length === 1 ? '' : 's'} recorded — the prior value of every cell, field and toggle, and the folder of every file a move changed.`
-              : result.executor === 'x11'
-                ? 'The X11 desktop has no undo journal: it is recorded on the fixture desktop only.'
+              : result.executor !== 'fixture'
+                ? 'A real desktop has no undo journal: it is recorded on the fixture desktop only.'
                 : 'Nothing is left to undo.'}
           </span>
         </div>

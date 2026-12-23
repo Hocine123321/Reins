@@ -35,6 +35,14 @@ const api = {
   waylandDescribe: (): Promise<string> => ipcRenderer.invoke('wayland:describe'),
   waylandStats: (): Promise<{ noChangeClicks: number; interrupts: number }> =>
     ipcRenderer.invoke('wayland:stats'),
+  windowsCapability: (): Promise<ExecutorCapability> => ipcRenderer.invoke('windows:capability'),
+  windowsReset: (taskId: string): Promise<boolean> => ipcRenderer.invoke('windows:reset', taskId),
+  windowsScreenshot: (): Promise<Screenshot> => ipcRenderer.invoke('windows:screenshot'),
+  windowsAct: (cmd: Command): Promise<ActResult> => ipcRenderer.invoke('windows:act', cmd),
+  windowsSnapshot: (): Promise<unknown> => ipcRenderer.invoke('windows:snapshot'),
+  windowsDescribe: (): Promise<string> => ipcRenderer.invoke('windows:describe'),
+  windowsStats: (): Promise<{ noChangeClicks: number; interrupts: number }> =>
+    ipcRenderer.invoke('windows:stats'),
   subscriptions: (): Promise<SubscriptionInfo[]> => ipcRenderer.invoke('subscription:check'),
   subscriptionPlan: (id: SubscriptionId, goal: string): Promise<string> =>
     ipcRenderer.invoke('subscription:plan', id, goal),
