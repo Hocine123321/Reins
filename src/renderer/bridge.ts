@@ -1,0 +1,33 @@
+import type {
+  ActResult,
+  Command,
+  ExecutorCapability,
+  Screenshot,
+  SubscriptionId,
+  SubscriptionInfo
+} from '../shared/types'
+
+/**
+ * The part of the preload bridge the renderer uses.
+ *
+ * Declared once: two `Window.harnessLab` declarations with different shapes do
+ * not merge, one silently replaces the other and a method is then missing from
+ * the type the renderer sees.
+ */
+export interface HarnessBridge {
+  x11Capability: () => Promise<ExecutorCapability>
+  x11Reset: (taskId: string) => Promise<boolean>
+  x11Screenshot: () => Promise<Screenshot>
+  x11Act: (cmd: Command) => Promise<ActResult>
+  x11Snapshot: () => Promise<unknown>
+  x11Describe: () => Promise<string>
+  x11Stats: () => Promise<{ noChangeClicks: number; interrupts: number }>
+  subscriptions: () => Promise<SubscriptionInfo[]>
+  subscriptionPlan: (id: SubscriptionId, goal: string) => Promise<string>
+}
+
+declare global {
+  interface Window {
+    harnessLab: HarnessBridge
+  }
+}

@@ -4,10 +4,20 @@ import { MockProvider } from '../providers/mock'
 import { OpenRouterProvider } from '../providers/openrouter'
 import { FixtureExecutor } from '../main/executors/fixture'
 import { X11ProxyExecutor } from './executors/x11'
+import { SubscriptionPlanner } from './planners/subscription'
 import { runSuite, type SuiteResult } from '../eval/runner'
 import { renderReportMarkdown } from '../eval/report'
 import { renderToDataUrl } from './fixture/renderBrowser'
-import type { ExecutorCapability, RunMode, RunResult, StepRecord, UndoEntry } from '../shared/types'
+import type {
+  ExecutorCapability,
+  Planner,
+  PlannerChoice,
+  RunMode,
+  RunResult,
+  StepRecord,
+  SubscriptionInfo,
+  UndoEntry
+} from '../shared/types'
 import type { Ledger } from '../shared/ledger'
 import { Lab } from './views/Lab'
 import { RunView } from './views/Run'
@@ -29,6 +39,8 @@ export function App(): React.ReactElement {
   const [engine, setEngine] = useState<'mock' | 'openrouter'>('mock')
   const [desktop, setDesktop] = useState<'fixture' | 'x11'>('fixture')
   const [capability, setCapability] = useState<ExecutorCapability | null>(null)
+  const [planBrain, setPlanBrain] = useState<PlannerChoice>('worker')
+  const [subscriptions, setSubscriptions] = useState<SubscriptionInfo[]>([])
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState({ done: 0, total: 0, label: '' })
   const [result, setResult] = useState<SuiteResult | null>(null)
@@ -79,6 +91,26 @@ export function App(): React.ReactElement {
     if (desktop === 'x11') void refreshCapability()
     else setCapability(null)
   }, [desktop, refreshCapability])
+
+  useEffect(() => {
+    let alive = true
+    void window.harnessLab
+      .subscriptions()
+      .then((list) => {
+        if (alive) setSubscriptions(list)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const planner = useMemo<Planner | undefined>(() => {
+    if (planBrain === 'worker') return undefined
+    const info = subscriptions.find((s) => s.id === planBrain)
+    if (!info || !info.installed) return undefined
+    return new SubscriptionPlanner(info.id, info.label)
+  }, [planBrain, subscriptions])
 
   const preview = useCallback(
     async (taskId: string) => {
@@ -147,6 +179,7 @@ export function App(): React.ReactElement {
           models: MODELS,
           modes,
           maxSteps: 30,
+          planner,
           // Every frame the executor captures lands in the Lab preview: on the
           // real desktop that is the live screen, on the fixture it is the
           // cached deterministic render.
@@ -173,7 +206,7 @@ export function App(): React.ReactElement {
         setRunning(false)
       }
     },
-    [desktop, executor, fixture, provider, refreshCapability]
+    [desktop, executor, fixture, planner, provider, refreshCapability]
   )
 
   const startAll = useCallback(() => void run(tasks), [run, tasks])
@@ -251,6 +284,9 @@ export function App(): React.ReactElement {
             setDesktop={setDesktop}
             capability={capability}
             onRecheck={() => void refreshCapability()}
+            planBrain={planBrain}
+            setPlanBrain={setPlanBrain}
+            subscriptions={subscriptions}
             running={running}
             progress={progress}
             onStart={startAll}

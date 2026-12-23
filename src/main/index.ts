@@ -4,7 +4,8 @@ import { renderToDataUrl } from '../renderer/fixture/renderNode'
 import { FixtureExecutor } from './executors/fixture'
 import { LinuxX11Executor } from './executors/linux-x11'
 import { TASKS } from '../tasks/tasks'
-import type { Command } from '../shared/types'
+import { subscriptionCapability, subscriptionPlan } from './subscription'
+import type { Command, SubscriptionId } from '../shared/types'
 
 const isSmokeTest = process.argv.includes('--smoke')
 
@@ -74,6 +75,14 @@ ipcMain.handle('x11:snapshot', async () => x11.snapshot())
 ipcMain.handle('x11:describe', async () => x11.describe())
 
 ipcMain.handle('x11:stats', async () => x11.stats())
+
+// The subscription planner runs a CLI the user is already signed in to. It
+// answers the planning call only; no API key is involved.
+ipcMain.handle('subscription:check', async () => subscriptionCapability())
+
+ipcMain.handle('subscription:plan', async (_event, id: SubscriptionId, goal: string) =>
+  subscriptionPlan(id, goal)
+)
 
 ipcMain.handle('key:set', async (_event, value: string) => {
   // Held in memory only: this is a local measurement tool, not a product, and a

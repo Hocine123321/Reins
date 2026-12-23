@@ -8,23 +8,6 @@ import type {
 } from '../../shared/types'
 import { taskById, type Task } from '../../tasks/tasks'
 
-/** The part of the preload bridge this executor uses. */
-interface X11Bridge {
-  x11Capability: () => Promise<ExecutorCapability>
-  x11Reset: (taskId: string) => Promise<boolean>
-  x11Screenshot: () => Promise<Screenshot>
-  x11Act: (cmd: Command) => Promise<ActResult>
-  x11Snapshot: () => Promise<unknown>
-  x11Describe: () => Promise<string>
-  x11Stats: () => Promise<{ noChangeClicks: number; interrupts: number }>
-}
-
-declare global {
-  interface Window {
-    harnessLab: X11Bridge
-  }
-}
-
 /**
  * The real X11 desktop, proxied to the Electron main process.
  *

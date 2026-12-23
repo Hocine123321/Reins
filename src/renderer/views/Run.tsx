@@ -1,5 +1,5 @@
 import React from 'react'
-import type { ExecutorCapability } from '../../shared/types'
+import type { ExecutorCapability, PlannerChoice, SubscriptionInfo } from '../../shared/types'
 
 interface Props {
   apiKey: string
@@ -10,6 +10,9 @@ interface Props {
   setDesktop: (value: 'fixture' | 'x11') => void
   capability: ExecutorCapability | null
   onRecheck: () => void
+  planBrain: PlannerChoice
+  setPlanBrain: (value: PlannerChoice) => void
+  subscriptions: SubscriptionInfo[]
   running: boolean
   progress: { done: number; total: number; label: string }
   onStart: () => void
@@ -34,6 +37,9 @@ export function RunView({
   setDesktop,
   capability,
   onRecheck,
+  planBrain,
+  setPlanBrain,
+  subscriptions,
   running,
   progress,
   onStart,
@@ -157,6 +163,64 @@ export function RunView({
         <div className="note">
           The key is kept in memory for this session and sent only to <span className="mono">openrouter.ai</span>. It is
           never written to disk and never logged.
+        </div>
+      </div>
+
+      <h2>Planner</h2>
+      <div className="card">
+        <div className="row" style={{ marginBottom: 12 }}>
+          <button
+            className={planBrain === 'worker' ? 'primary' : 'ghost'}
+            disabled={running}
+            onClick={() => setPlanBrain('worker')}
+          >
+            Worker model · API key
+          </button>
+          {subscriptions.map((subscription) => (
+            <button
+              key={subscription.id}
+              className={planBrain === subscription.id ? 'primary' : 'ghost'}
+              disabled={running || !subscription.installed}
+              onClick={() => setPlanBrain(subscription.id)}
+            >
+              {subscription.label}
+            </button>
+          ))}
+        </div>
+
+        {subscriptions.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Checking for a subscription on this machine…
+          </p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Subscription</th>
+                <th>Command</th>
+                <th>Found</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subscriptions.map((subscription) => (
+                <tr key={subscription.id}>
+                  <td>{subscription.label}</td>
+                  <td className="mono muted">{subscription.command}</td>
+                  <td>
+                    <span className={`pill ${subscription.installed ? 'ok' : ''}`}>
+                      {subscription.installed ? 'found' : 'not on PATH'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        <div className="note">
+          A subscription answers the planning call only — the one model call that writes the ledger items from the
+          goal, with no API key. The per-step worker, the verifier and the decider still use the OpenRouter key.
+          With the mock brain the planner is not called at all: the scripted oracle replays the task&apos;s own items.
         </div>
       </div>
 

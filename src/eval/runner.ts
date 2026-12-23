@@ -1,4 +1,4 @@
-import type { Executor, RunMode, RunResult, Screenshot, StepRecord } from '../shared/types'
+import type { Executor, Planner, RunMode, RunResult, Screenshot, StepRecord } from '../shared/types'
 import type { Ledger } from '../shared/ledger'
 import type { Provider } from '../providers'
 import { TASKS, type Task } from '../tasks/tasks'
@@ -18,6 +18,8 @@ export interface SuiteOptions {
   onLedger?: (ledger: Ledger) => void
   /** Called for every screenshot taken, so the Lab can show the live frame. */
   onShot?: (shot: Screenshot) => void
+  /** Answers the planning call instead of the worker model; absent means the worker model. */
+  planner?: Planner
 }
 
 export interface ModeSummary {
@@ -102,6 +104,7 @@ export async function runSuite(opts: SuiteOptions): Promise<SuiteResult> {
               ...(opts.onStep ? { onStep: opts.onStep } : {}),
               ...(opts.onLedger ? { onLedger: opts.onLedger } : {}),
               ...(opts.onShot ? { onShot: opts.onShot } : {}),
+              ...(opts.planner ? { planner: opts.planner } : {}),
               ...(opts.maxSteps ? { maxSteps: opts.maxSteps } : {})
             })
       runs.push(result)

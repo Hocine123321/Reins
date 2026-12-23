@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { ActResult, Command, ExecutorCapability, Screenshot } from '../shared/types'
+import type {
+  ActResult,
+  Command,
+  ExecutorCapability,
+  Screenshot,
+  SubscriptionId,
+  SubscriptionInfo
+} from '../shared/types'
 
 /**
  * The only surface the renderer can reach. Everything else — the providers, the
@@ -18,6 +25,9 @@ const api = {
   x11Describe: (): Promise<string> => ipcRenderer.invoke('x11:describe'),
   x11Stats: (): Promise<{ noChangeClicks: number; interrupts: number }> =>
     ipcRenderer.invoke('x11:stats'),
+  subscriptions: (): Promise<SubscriptionInfo[]> => ipcRenderer.invoke('subscription:check'),
+  subscriptionPlan: (id: SubscriptionId, goal: string): Promise<string> =>
+    ipcRenderer.invoke('subscription:plan', id, goal),
   setKey: (value: string): Promise<boolean> => ipcRenderer.invoke('key:set', value),
   hasKey: (): Promise<boolean> => ipcRenderer.invoke('key:present'),
   version: (): Promise<string> => ipcRenderer.invoke('app:version')

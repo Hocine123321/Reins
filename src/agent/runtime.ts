@@ -7,6 +7,7 @@ import type {
   Executor,
   PlanReport,
   PlannedItem,
+  Planner,
   RunMode,
   RunResult,
   Screenshot,
@@ -36,6 +37,11 @@ export interface RunOptions {
   onLedger?: (ledger: Ledger) => void
   /** Called for every screenshot taken, so the Lab can show the live frame. */
   onShot?: (shot: Screenshot) => void
+  /**
+   * Answers the planning call instead of the worker model — a subscription
+   * CLI the user already pays for. The worker still runs on the provider.
+   */
+  planner?: Planner
 }
 
 const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, cached: 0 })
@@ -84,13 +90,22 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
 
   if (mode === 'harness' && provider.id !== 'mock') {
     try {
-      const planned = await provider.complete(models.worker, {
-        system: PLAN_SYSTEM,
-        user: `GOAL (verbatim): ${task.goal}`,
-        maxTokens: 260
-      })
-      usage = addUsage(usage, planned.usage)
-      produced = parsePlan(planned.text)
+      let text: string
+      const planner = opts.planner
+      if (planner) {
+        // A subscription answers the planning call; its own login is the
+        // credential, so no API key is involved and no token usage is known.
+        text = await planner.plan(task.goal)
+      } else {
+        const planned = await provider.complete(models.worker, {
+          system: PLAN_SYSTEM,
+          user: `GOAL (verbatim): ${task.goal}`,
+          maxTokens: 260
+        })
+        usage = addUsage(usage, planned.usage)
+        text = planned.text
+      }
+      produced = parsePlan(text)
       if (produced.length === 0) {
         planNote = 'the planner returned no parsable item; the task’s own list was used instead'
       }

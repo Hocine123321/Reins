@@ -198,6 +198,28 @@ export interface PlanReport {
   note?: string
 }
 
+/** A subscription the user already pays for, used to answer the planning call. */
+export type SubscriptionId = 'claude' | 'codex' | 'opencode'
+
+export interface SubscriptionInfo {
+  id: SubscriptionId
+  label: string
+  /** True when the CLI is on the PATH. */
+  installed: boolean
+  /** The command that would be run, shown so it is never a mystery. */
+  command: string
+}
+
+/** Who answers the planning call: the worker model on the key, or a subscription. */
+export type PlannerChoice = 'worker' | SubscriptionId
+
+/** Answers the one planning call from the goal. Throws when the call fails. */
+export interface Planner {
+  /** Named in the Run tab: the subscription that answers the planning call. */
+  readonly label: string
+  plan(goal: string): Promise<string>
+}
+
 export interface ProviderInfo {
   id: 'mock' | 'openrouter'
   label: string
