@@ -1,18 +1,6 @@
 import type { Provider } from '../providers'
 import type { Ledger } from '../shared/ledger'
-
-export interface Check {
-  criterion: string
-  passed: boolean
-  evidence: string
-}
-
-export interface Verdict {
-  pass: boolean
-  checks: Check[]
-  /** The concrete shortfall, fed back into a repair round. */
-  missing: string[]
-}
+import type { Verdict, VerdictCheck } from '../shared/types'
 
 export interface VerifyInput {
   provider: Provider
@@ -70,7 +58,7 @@ export async function verify(input: VerifyInput): Promise<Verdict> {
     maxTokens: 400
   })
 
-  const checks: Check[] = []
+  const checks: VerdictCheck[] = []
   for (const raw of result.text.split('\n')) {
     const line = raw.trim()
     if (line === '') continue

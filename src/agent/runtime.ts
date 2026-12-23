@@ -12,7 +12,8 @@ import type {
   RunResult,
   Screenshot,
   StepRecord,
-  TokenUsage
+  TokenUsage,
+  Verdict
 } from '../shared/types'
 import { diffPlan, parsePlan, PLAN_SYSTEM } from '../shared/plan'
 import type { Provider } from '../providers'
@@ -42,6 +43,14 @@ export interface RunOptions {
    * CLI the user already pays for. The worker still runs on the provider.
    */
   planner?: Planner
+  /**
+   * Decides the score instead of the task's own predicate.
+   *
+   * A mission has no fixture state to check: the verifier's verdict is the
+   * outcome, and a verdict that never ran is not a pass. Absent for a fixture
+   * task, whose score comes from `task.check`.
+   */
+  judge?: (verdict: Verdict | null) => { pass: boolean; evidence: string }
 }
 
 const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, cached: 0 })
@@ -259,6 +268,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   // ---- verification and repair (harness only) ----
   let verifierRejected = false
   let verifierEvidence: string[] = []
+  let lastVerdict: Verdict | null = null
 
   if (mode === 'harness' && provider.id !== 'mock') {
     for (let round = 0; round < 2; round += 1) {
@@ -270,6 +280,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
         description: await executor.describe(),
         worker: models.worker
       })
+      lastVerdict = verdict
       verifierEvidence = verdict.checks.map((c) => `${c.passed ? 'pass' : 'FAIL'} ${c.criterion}: ${c.evidence}`)
 
       if (verdict.pass) break
@@ -360,9 +371,13 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     verifierEvidence = ['mock provider: verification not exercised (no judgement available)']
   }
 
+  // The ledger as it stands at the end — after verification and repair, not
+  // only after the last step.
+  opts.onLedger?.(ledger)
+
   // ---- the score comes from the task's own predicate, never from the agent ----
   const snapshot = await executor.snapshot()
-  const check = scoreTask(task, snapshot)
+  const check = opts.judge ? opts.judge(lastVerdict) : scoreTask(task, snapshot)
   const stats = await executor.stats()
 
   return {
@@ -378,7 +393,8 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     noChangeClicks: stats.noChangeClicks,
     interrupts: stats.interrupts,
     ...(claimedSummary ? { claimedSummary } : {}),
-    plan: planReport
+    plan: planReport,
+    ...(lastVerdict ? { verdict: lastVerdict } : {})
   } as RunResult
 }
 

@@ -1,0 +1,53 @@
+import { createLedger, type Ledger } from '../shared/ledger'
+import type { StepRecord, TokenUsage, Verdict } from '../shared/types'
+
+/** Where a mission stands: still running, or how the verifier left it. */
+export type MissionStatus = 'running' | 'done' | 'failed' | 'unverified'
+
+export interface Mission {
+  id: string
+  /** The user's words, verbatim — the goal is never restated by the model. */
+  goal: string
+  createdAt: number
+  status: MissionStatus
+  /** The ledger as it stood at the end of the mission. */
+  ledger: Ledger
+  /** Every step: the frame it saw, the commands it ran, the ledger it ended with. */
+  steps: StepRecord[]
+  /** The verifier's last verdict, when it ran. */
+  verdict?: Verdict
+  usage: TokenUsage
+  durationMs: number
+}
+
+let counter = 0
+
+/** A mission id: when it started and a counter — unique within a session. */
+export function newMissionId(now = Date.now()): string {
+  counter += 1
+  return `m-${now.toString(36)}-${counter.toString(36)}`
+}
+
+export function createMission(goal: string, now = Date.now()): Mission {
+  return {
+    id: newMissionId(now),
+    goal,
+    createdAt: now,
+    status: 'running',
+    ledger: createLedger(goal),
+    steps: [],
+    usage: { input: 0, output: 0, cached: 0 },
+    durationMs: 0
+  }
+}
+
+/**
+ * Where a finished run leaves the mission.
+ *
+ * The verifier decides: a PASS is done, a FAIL is failed. A verdict that
+ * never ran proves nothing, and is recorded as unverified rather than passed.
+ */
+export function missionStatus(verdict: Verdict | undefined): MissionStatus {
+  if (!verdict) return 'unverified'
+  return verdict.pass ? 'done' : 'failed'
+}

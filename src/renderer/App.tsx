@@ -9,6 +9,7 @@ import { SubscriptionPlanner } from './planners/subscription'
 import { runSuite, type SuiteResult } from '../eval/runner'
 import { renderReportMarkdown } from '../eval/report'
 import { renderToDataUrl } from './fixture/renderBrowser'
+import { DEFAULT_MODELS } from '../shared/routing'
 import type { Models } from '../agent/runtime'
 import type { Provider } from '../providers'
 import type {
@@ -30,12 +31,6 @@ import { Telemetry } from './views/Telemetry'
 
 export type Tab = 'lab' | 'run' | 'results' | 'ledger' | 'telemetry'
 
-export const MODELS = {
-  worker: 'anthropic/claude-sonnet-5.5',
-  verifier: 'google/gemini-4-carbon',
-  decider: 'deepseek/deepseek-flash'
-}
-
 export function App(): React.ReactElement {
   const [tab, setTab] = useState<Tab>('lab')
   const [apiKey, setApiKey] = useState('')
@@ -44,7 +39,7 @@ export function App(): React.ReactElement {
   const [capability, setCapability] = useState<ExecutorCapability | null>(null)
   const [planBrain, setPlanBrain] = useState<PlannerChoice>('worker')
   const [subscriptions, setSubscriptions] = useState<SubscriptionInfo[]>([])
-  const [models, setModels] = useState<Models>(MODELS)
+  const [models, setModels] = useState<Models>(DEFAULT_MODELS)
   const [availableModels, setAvailableModels] = useState<string[]>([])
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState({ done: 0, total: 0, label: '' })

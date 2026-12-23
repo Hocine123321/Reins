@@ -66,6 +66,16 @@ pnpm typecheck && pnpm test && pnpm score   # level 1
 pnpm dev                                     # level 2, in mock mode
 ```
 
+### The mission — a goal, not a fixture task
+
+The first slice of the full app is in the console:
+
+```bash
+HARNESS_OPENROUTER_KEY=sk-or-… pnpm mission "put the Q1 numbers in column B"
+```
+
+It runs the same loop on the X11 desktop — planner, bands, ledger, streaming, verifier — fed a goal you typed instead of one of the twenty fixture tasks. The verifier's verdict ends it: `done`, `failed`, or `unverified` when no verifier ran. The mission is written to `~/.harness-lab/missions/` (or `HARNESS_MISSIONS_DIR`).
+
 ## What is measured
 
 | Metric | Why it matters |

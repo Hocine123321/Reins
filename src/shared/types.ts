@@ -163,6 +163,8 @@ export interface RunResult {
   claimedSummary?: string
   /** What the planner produced, and how it compares with the task's own list. */
   plan?: PlanReport
+  /** The verifier's last verdict, when it ran — a mission ends on this. */
+  verdict?: Verdict
 }
 
 export type RunMode = 'naive' | 'harness'
@@ -226,6 +228,21 @@ export interface Planner {
   /** Named in the Run tab: the subscription that answers the planning call. */
   readonly label: string
   plan(goal: string): Promise<string>
+}
+
+/** One criterion the verifier judged, with the evidence that decided it. */
+export interface VerdictCheck {
+  criterion: string
+  passed: boolean
+  evidence: string
+}
+
+/** What the verifier said about the final state of a run. */
+export interface Verdict {
+  pass: boolean
+  checks: VerdictCheck[]
+  /** The concrete shortfall, fed back into a repair round. */
+  missing: string[]
 }
 
 export interface ProviderInfo {

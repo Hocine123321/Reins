@@ -1,4 +1,14 @@
 /**
+ * The routing a fresh install starts with: one model per tier, the verifier
+ * on a different vendor from the worker.
+ */
+export const DEFAULT_MODELS = {
+  worker: 'anthropic/claude-sonnet-5.5',
+  verifier: 'google/gemini-4-carbon',
+  decider: 'deepseek/deepseek-flash'
+} as const
+
+/**
  * The vendor a model belongs to, read from its id.
  *
  * An OpenRouter id is `vendor/model` — `anthropic/claude-sonnet-5.5` is
