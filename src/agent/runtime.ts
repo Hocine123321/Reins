@@ -269,18 +269,27 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   let verifierRejected = false
   let verifierEvidence: string[] = []
   let lastVerdict: Verdict | null = null
+  let verifierFrame: string | undefined
 
   if (mode === 'harness' && provider.id !== 'mock') {
     for (let round = 0; round < 2; round += 1) {
+      // The fixture's description describes the screen; a real desktop has
+      // none, so the final frame itself is what the verifier judges from.
+      const description = await executor.describe()
+      const watched = description.trim() === '' ? await executor.screenshot() : null
+      if (watched) opts.onShot?.(watched)
+
       const verdict = await verify({
         provider,
         model: models.verifier,
         goal: task.goal,
         ledger,
-        description: await executor.describe(),
+        description,
+        ...(watched ? { frame: watched.dataUrl } : {}),
         worker: models.worker
       })
       lastVerdict = verdict
+      if (watched) verifierFrame = watched.dataUrl
       verifierEvidence = verdict.checks.map((c) => `${c.passed ? 'pass' : 'FAIL'} ${c.criterion}: ${c.evidence}`)
 
       if (verdict.pass) break
@@ -394,7 +403,8 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     interrupts: stats.interrupts,
     ...(claimedSummary ? { claimedSummary } : {}),
     plan: planReport,
-    ...(lastVerdict ? { verdict: lastVerdict } : {})
+    ...(lastVerdict ? { verdict: lastVerdict } : {}),
+    ...(verifierFrame ? { verifierFrame } : {})
   } as RunResult
 }
 

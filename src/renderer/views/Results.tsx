@@ -377,6 +377,16 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
                 </li>
               ))}
             </ul>
+            {lastRun.verifierFrame && (
+              <>
+                <div className="screen" style={{ marginTop: 10 }}>
+                  <img src={lastRun.verifierFrame} alt="The frame the verifier judged from" />
+                </div>
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  The frame the verifier was shown when it wrote this verdict.
+                </p>
+              </>
+            )}
           </div>
         </>
       )}

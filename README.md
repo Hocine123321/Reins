@@ -115,6 +115,8 @@ A real desktop has no element tree, so the screenshot travels with the prompt �
 
 **Run → Routing** makes each tier editable — pick a model from the ones the key can reach, or type an id — and says plainly when the verifier is the same vendor as the worker. The chosen routing is kept on the run, so the Results tab and the report name the models that actually answered.
 
+**The verifier sees the frame.** On a real desktop there is no description to read, so the final screenshot is sent with the verifier's call, and the verdict records the frame it judged from — shown in Results under the per-criterion evidence. On the fixture the textual description stays as it is.
+
 ## The twenty tasks
 
 Drawn from the ways long-horizon computer-use agents actually fail, not from the easy cases:

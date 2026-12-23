@@ -165,6 +165,8 @@ export interface RunResult {
   plan?: PlanReport
   /** The verifier's last verdict, when it ran — a mission ends on this. */
   verdict?: Verdict
+  /** The frame the verifier was shown when it wrote that verdict, as a data URL. */
+  verifierFrame?: string
 }
 
 export type RunMode = 'naive' | 'harness'

@@ -8,14 +8,17 @@ export interface VerifyInput {
   goal: string
   ledger: Ledger
   description: string
+  /** Data URL of the final screenshot — sent when there is no description to read. */
+  frame?: string
   /** Recorded so a same-model verification can be flagged in the report. */
   worker: string
 }
 
 const SYSTEM = `You are an independent verifier. You did not perform this task.
 
-You are given the user's original goal and a description of what is on the
-screen now. Decide, criterion by criterion, whether the goal is actually met.
+You are given the user's original goal and what is on the screen now — a
+description, a screenshot, or both. Decide, criterion by criterion, whether
+the goal is actually met.
 
 Rules:
 - Judge only the original goal as written. Ignore any summary the agent wrote
@@ -47,7 +50,11 @@ export async function verify(input: VerifyInput): Promise<Verdict> {
       : '(nothing recorded)',
     '',
     'WHAT IS ON SCREEN NOW:',
-    input.description.trim() === '' ? '(no textual surface available; judge from the goal only)' : input.description,
+    input.description.trim() === ''
+      ? input.frame
+        ? '(no textual description — the attached screenshot is the current screen)'
+        : '(no textual surface available; judge from the goal only)'
+      : input.description,
     '',
     'Emit one PASS or FAIL line per criterion.'
   ].join('\n')
@@ -55,6 +62,7 @@ export async function verify(input: VerifyInput): Promise<Verdict> {
   const result = await input.provider.complete(input.model, {
     system: SYSTEM,
     user,
+    ...(input.frame ? { image: input.frame } : {}),
     maxTokens: 400
   })
 

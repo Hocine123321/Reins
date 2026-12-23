@@ -73,6 +73,7 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
     ledger,
     steps: result.steps,
     ...(result.verdict ? { verdict: result.verdict } : {}),
+    ...(result.verifierFrame ? { verifierFrame: result.verifierFrame } : {}),
     usage: result.usage,
     durationMs: result.durationMs
   }

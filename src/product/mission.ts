@@ -16,6 +16,8 @@ export interface Mission {
   steps: StepRecord[]
   /** The verifier's last verdict, when it ran. */
   verdict?: Verdict
+  /** The frame the verifier was shown when it wrote that verdict. */
+  verifierFrame?: string
   usage: TokenUsage
   durationMs: number
 }
