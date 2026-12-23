@@ -1,5 +1,6 @@
 import React from 'react'
 import type { SuiteResult } from '../../eval/runner'
+import { formatUsd } from '../../shared/cost'
 import type { StepRecord } from '../../shared/types'
 
 interface Props {
@@ -66,6 +67,7 @@ export function Telemetry({ result, steps }: Props): React.ReactElement {
                 <th>Latency</th>
                 <th>Tokens out</th>
                 <th>Cached</th>
+                <th>Retried</th>
                 <th>Prefix</th>
               </tr>
             </thead>
@@ -79,6 +81,13 @@ export function Telemetry({ result, steps }: Props): React.ReactElement {
                   <td className="num">{step.latencyMs} ms</td>
                   <td className="num">{step.usage.output}</td>
                   <td className="num">{step.usage.cached}</td>
+                  <td>
+                    {step.retried ? (
+                      <span className="pill warn">retried</span>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
                   <td>
                     <span className={`pill ${step.prefixStable ? 'ok' : 'warn'}`}>
                       {step.prefixStable ? 'stable' : 'changed'}
@@ -108,6 +117,26 @@ export function Telemetry({ result, steps }: Props): React.ReactElement {
                 <tr>
                   <td>Duration</td>
                   <td className="num">{(result.durationMs / 1000).toFixed(1)} s</td>
+                </tr>
+                <tr>
+                  <td>Misclicks</td>
+                  <td className="num">{result.summary.harness?.misclicks ?? 0}</td>
+                </tr>
+                <tr>
+                  <td>Retried steps</td>
+                  <td className="num">{result.summary.harness?.retries ?? 0}</td>
+                </tr>
+                <tr>
+                  <td>Cost</td>
+                  <td className="num">{formatUsd(result.summary.harness?.totalCost ?? 0)}</td>
+                </tr>
+                <tr>
+                  <td>Cached share</td>
+                  <td className="num">
+                    {result.summary.harness && result.summary.harness.totalInput > 0
+                      ? `${((result.summary.harness.totalCached / result.summary.harness.totalInput) * 100).toFixed(0)}%`
+                      : '—'}
+                  </td>
                 </tr>
                 <tr>
                   <td>Digest</td>

@@ -16,6 +16,7 @@ import type {
   Verdict
 } from '../shared/types'
 import { diffPlan, parsePlan, PLAN_SYSTEM } from '../shared/plan'
+import { costFor } from '../shared/cost'
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
 import { verify } from './verifier'
@@ -51,6 +52,12 @@ export interface RunOptions {
    * task, whose score comes from `task.check`.
    */
   judge?: (verdict: Verdict | null) => { pass: boolean; evidence: string }
+  /**
+   * A budget in USD for this run. When it is spent the loop stops — the
+   * verification is skipped too, so a stopped run does not quietly spend more
+   * — and the run records why.
+   */
+  budget?: number
 }
 
 const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, cached: 0 })
@@ -96,6 +103,8 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   let produced: PlannedItem[] = []
   let planNote: string | undefined
   let usage = emptyUsage()
+  let cost = 0
+  let budgetExceeded = false
 
   if (mode === 'harness' && provider.id !== 'mock') {
     try {
@@ -112,6 +121,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
           maxTokens: 260
         })
         usage = addUsage(usage, planned.usage)
+        cost += costFor(models.worker, planned.usage) ?? 0
         text = planned.text
       }
       produced = parsePlan(text)
@@ -222,7 +232,51 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     await chain
 
     stepUsage = result.usage
+
+    // A step that changed nothing on screen is retried once on a fresh frame:
+    // one more ask, not a loop. A second failure is left to the verifier and
+    // the decider rather than repeating the same click.
+    let retried = false
+    if (!finished && commands.length > 0) {
+      const after = await executor.screenshot()
+      opts.onShot?.(after)
+      if (after.dataUrl === shot.dataUrl) {
+        retried = true
+        const retryBands = buildBands(
+          {
+            ledger,
+            trajectory,
+            elements,
+            hint: 'Your last action changed nothing on screen. Try a different action.',
+            now: Date.now(),
+            ...(frame ? { frame: after.dataUrl } : {})
+          },
+          previousBands
+        )
+        const retryPrompt = renderPrompt(retryBands)
+        const retryStream = new LineStream()
+        let retryChain: Promise<void> = Promise.resolve()
+        const enqueueRetry = (cmd: Command): void => {
+          retryChain = retryChain.then(() => execute(cmd)).catch(() => undefined)
+        }
+        const retryResult = await provider.complete(models.worker, {
+          system: retryPrompt.system,
+          user: retryPrompt.user,
+          ...(retryPrompt.image ? { image: retryPrompt.image } : {}),
+          maxTokens: 320,
+          onDelta: (delta) => {
+            for (const cmd of retryStream.push(delta)) enqueueRetry(cmd)
+          }
+        })
+        for (const cmd of [...retryStream.drain(), ...retryStream.flush()]) enqueueRetry(cmd)
+        await retryChain
+        stepUsage = addUsage(stepUsage, retryResult.usage)
+      }
+    }
+
     usage = addUsage(usage, stepUsage)
+    cost += costFor(models.worker, stepUsage) ?? 0
+    if (opts.budget !== undefined && cost >= opts.budget) budgetExceeded = true
 
     const latencyMs = firstActionAt === 0 ? 0 : Math.max(0, firstActionAt - shot.at)
 
@@ -235,7 +289,8 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       latencyMs,
       usage: stepUsage,
       prefixStable: prefixSurvived(previous, bands),
-      prefixHash: bands.prefixHash
+      prefixHash: bands.prefixHash,
+      ...(retried ? { retried: true } : {})
     }
     steps.push(record)
     opts.onStep?.(record)
@@ -261,7 +316,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       } else {
         hint = ''
       }
-      if (index >= maxSteps - 1) break
+      if (budgetExceeded || index >= maxSteps - 1) break
     }
   }
 
@@ -271,7 +326,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   let lastVerdict: Verdict | null = null
   let verifierFrame: string | undefined
 
-  if (mode === 'harness' && provider.id !== 'mock') {
+  if (mode === 'harness' && provider.id !== 'mock' && !budgetExceeded) {
     for (let round = 0; round < 2; round += 1) {
       // The fixture's description describes the screen; a real desktop has
       // none, so the final frame itself is what the verifier judges from.
@@ -279,7 +334,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       const watched = description.trim() === '' ? await executor.screenshot() : null
       if (watched) opts.onShot?.(watched)
 
-      const verdict = await verify({
+      const verified = await verify({
         provider,
         model: models.verifier,
         goal: task.goal,
@@ -288,6 +343,9 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
         ...(watched ? { frame: watched.dataUrl } : {}),
         worker: models.worker
       })
+      const verdict = verified.verdict
+      usage = addUsage(usage, verified.usage)
+      cost += costFor(models.verifier, verified.usage) ?? 0
       lastVerdict = verdict
       if (watched) verifierFrame = watched.dataUrl
       verifierEvidence = verdict.checks.map((c) => `${c.passed ? 'pass' : 'FAIL'} ${c.criterion}: ${c.evidence}`)
@@ -377,7 +435,9 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       })
     }
   } else if (mode === 'harness') {
-    verifierEvidence = ['mock provider: verification not exercised (no judgement available)']
+    verifierEvidence = budgetExceeded
+      ? [`the run stopped: its budget of $${(opts.budget ?? 0).toFixed(2)} was spent ($${cost.toFixed(2)})`]
+      : ['mock provider: verification not exercised (no judgement available)']
   }
 
   // The ledger as it stands at the end — after verification and repair, not
@@ -388,12 +448,16 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   const snapshot = await executor.snapshot()
   const check = opts.judge ? opts.judge(lastVerdict) : scoreTask(task, snapshot)
   const stats = await executor.stats()
+  const answeredBy = provider.answeredBy?.()
+  const evidence = budgetExceeded
+    ? `${check.evidence}; the run stopped: its budget of $${(opts.budget ?? 0).toFixed(2)} was spent ($${cost.toFixed(2)})`
+    : check.evidence
 
   return {
     taskId: task.id,
     mode,
     passed: check.pass,
-    evidence: check.evidence,
+    evidence,
     steps,
     usage,
     durationMs: Date.now() - startedAt,
@@ -403,6 +467,9 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     interrupts: stats.interrupts,
     ...(claimedSummary ? { claimedSummary } : {}),
     plan: planReport,
+    cost,
+    ...(budgetExceeded ? { budgetExceeded } : {}),
+    ...(answeredBy && answeredBy.length > 1 ? { answeredBy } : {}),
     ...(lastVerdict ? { verdict: lastVerdict } : {}),
     ...(verifierFrame ? { verifierFrame } : {})
   } as RunResult

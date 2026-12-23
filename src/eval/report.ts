@@ -1,4 +1,5 @@
 import type { RunMode } from '../shared/types'
+import { formatUsd } from '../shared/cost'
 import type { SuiteResult } from './runner'
 
 /**
@@ -27,15 +28,15 @@ export function renderReportMarkdown(result: SuiteResult): string {
 
   lines.push('## Score')
   lines.push('')
-  lines.push('| Mode | Passed | Binary completion | Median latency | p95 latency | Steps | Tokens | Misclicks | Prefix stable |')
-  lines.push('|---|---|---|---|---|---|---|---|---|')
+  lines.push('| Mode | Passed | Binary completion | Median latency | p95 latency | Steps | Tokens | Cost | Retries | Misclicks | Prefix stable |')
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|')
 
   const order: RunMode[] = ['naive', 'harness']
   for (const mode of order) {
     const s = summary[mode]
     if (!s) continue
     lines.push(
-      `| ${mode} | ${s.passed}/${s.total} | ${(s.rate * 100).toFixed(0)}% | ${s.medianLatencyMs} ms | ${s.p95LatencyMs} ms | ${s.totalSteps} | ${s.totalTokens} | ${s.misclicks} | ${(s.prefixStability * 100).toFixed(0)}% |`
+      `| ${mode} | ${s.passed}/${s.total} | ${(s.rate * 100).toFixed(0)}% | ${s.medianLatencyMs} ms | ${s.p95LatencyMs} ms | ${s.totalSteps} | ${s.totalTokens} | ${formatUsd(s.totalCost)} | ${s.retries} | ${s.misclicks} | ${(s.prefixStability * 100).toFixed(0)}% |`
     )
   }
   lines.push('')
@@ -65,6 +66,16 @@ export function renderReportMarkdown(result: SuiteResult): string {
     lines.push(`| ${run.taskId} | ${run.mode} | ${run.passed ? 'yes' : 'no'} | ${run.steps.length} | ${evidence} |`)
   }
   lines.push('')
+
+  const failovers = result.runs.filter((r) => (r.answeredBy?.length ?? 0) > 1)
+  if (failovers.length > 0) {
+    lines.push('## Where the provider failed over')
+    lines.push('')
+    for (const run of failovers) {
+      lines.push(`- **${run.taskId}** (${run.mode}): ${(run.answeredBy ?? []).join(' → ')}`)
+    }
+    lines.push('')
+  }
 
   const verifierRows = result.runs.filter((r) => r.verifierRejected)
   if (verifierRows.length > 0) {

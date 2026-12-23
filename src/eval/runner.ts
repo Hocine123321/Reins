@@ -20,6 +20,8 @@ export interface SuiteOptions {
   onShot?: (shot: Screenshot) => void
   /** Answers the planning call instead of the worker model; absent means the worker model. */
   planner?: Planner
+  /** A budget in USD per task run; a run that spends it stops and says why. */
+  budget?: number
 }
 
 export interface ModeSummary {
@@ -34,6 +36,14 @@ export interface ModeSummary {
   misclicks: number
   /** Step records whose cached prefix survived from the previous step. */
   prefixStability: number
+  /** The suite's cost in USD for this mode, from the models' published prices. */
+  totalCost: number
+  /** Steps asked again after the screen did not change. */
+  retries: number
+  /** Input tokens served from the cache, across this mode. */
+  totalCached: number
+  /** Input tokens across this mode — the denominator of the cached share. */
+  totalInput: number
 }
 
 export interface SuiteResult {
@@ -75,7 +85,11 @@ export function summarise(mode: RunMode, runs: RunResult[]): ModeSummary {
     totalTokens: mine.reduce((n, r) => n + r.usage.input + r.usage.output, 0),
     totalSteps: allSteps,
     misclicks: mine.reduce((n, r) => n + r.noChangeClicks, 0),
-    prefixStability: allSteps === 0 ? 0 : stable / allSteps
+    prefixStability: allSteps === 0 ? 0 : stable / allSteps,
+    totalCost: mine.reduce((n, r) => n + r.cost, 0),
+    retries: mine.flatMap((r) => r.steps.filter((s) => s.retried)).length,
+    totalCached: mine.reduce((n, r) => n + r.usage.cached, 0),
+    totalInput: mine.reduce((n, r) => n + r.usage.input, 0)
   }
 }
 
@@ -107,6 +121,7 @@ export async function runSuite(opts: SuiteOptions): Promise<SuiteResult> {
               ...(opts.onLedger ? { onLedger: opts.onLedger } : {}),
               ...(opts.onShot ? { onShot: opts.onShot } : {}),
               ...(opts.planner ? { planner: opts.planner } : {}),
+              ...(opts.budget !== undefined ? { budget: opts.budget } : {}),
               ...(opts.maxSteps ? { maxSteps: opts.maxSteps } : {})
             })
       runs.push(result)

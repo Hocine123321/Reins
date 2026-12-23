@@ -167,6 +167,12 @@ export interface RunResult {
   verdict?: Verdict
   /** The frame the verifier was shown when it wrote that verdict, as a data URL. */
   verifierFrame?: string
+  /** The run's cost in USD, from its usage at the models' published prices. */
+  cost: number
+  /** True when the run stopped because its budget was spent — it says so in evidence. */
+  budgetExceeded?: boolean
+  /** The providers that answered during this run, when there was more than one. */
+  answeredBy?: string[]
 }
 
 export type RunMode = 'naive' | 'harness'

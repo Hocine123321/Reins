@@ -1,6 +1,12 @@
 import type { Provider } from '../providers'
 import type { Ledger } from '../shared/ledger'
-import type { Verdict, VerdictCheck } from '../shared/types'
+import type { TokenUsage, Verdict, VerdictCheck } from '../shared/types'
+
+/** What a verification returns: the verdict, and what it cost. */
+export interface Verified {
+  verdict: Verdict
+  usage: TokenUsage
+}
 
 export interface VerifyInput {
   provider: Provider
@@ -40,7 +46,7 @@ Rules:
  * evidence per criterion. A verdict without evidence is a guess dressed up as a
  * check, and correlated guesses are how a confident failure survives review.
  */
-export async function verify(input: VerifyInput): Promise<Verdict> {
+export async function verify(input: VerifyInput): Promise<Verified> {
   const user = [
     `GOAL (verbatim): ${input.goal}`,
     '',
@@ -66,6 +72,8 @@ export async function verify(input: VerifyInput): Promise<Verdict> {
     maxTokens: 400
   })
 
+  const usage = result.usage
+
   const checks: VerdictCheck[] = []
   for (const raw of result.text.split('\n')) {
     const line = raw.trim()
@@ -87,11 +95,14 @@ export async function verify(input: VerifyInput): Promise<Verdict> {
   // that as a failure rather than as a pass, and say why.
   if (checks.length === 0) {
     return {
-      pass: false,
-      checks: [],
-      missing: ['the verifier returned no parsable criterion; the run is unverified']
+      verdict: {
+        pass: false,
+        checks: [],
+        missing: ['the verifier returned no parsable criterion; the run is unverified']
+      },
+      usage
     }
   }
 
-  return { pass: failed.length === 0, checks, missing }
+  return { verdict: { pass: failed.length === 0, checks, missing }, usage }
 }

@@ -4,6 +4,7 @@ import type { ActResult, Command, Executor, RunResult, Screenshot, StepRecord, T
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
 import type { Models } from './runtime'
+import { costFor } from '../shared/cost'
 import { scoreTask } from './score'
 
 export interface BaselineOptions {
@@ -114,6 +115,7 @@ export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
   const snapshot = await executor.snapshot()
   const check = scoreTask(task, snapshot)
   const stats = await executor.stats()
+  const cost = costFor(models.worker, usage) ?? 0
 
   return {
     taskId: task.id,
@@ -122,6 +124,7 @@ export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
     evidence: check.evidence,
     steps,
     usage,
+    cost,
     durationMs: Date.now() - startedAt,
     verifierRejected: false,
     verifierEvidence: [],

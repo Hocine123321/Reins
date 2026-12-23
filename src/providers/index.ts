@@ -33,6 +33,8 @@ export interface Provider {
   /** A bounded, typed question — the "decider" tier. */
   decide(model: string, question: string, options: string[]): Promise<string>
   listModels?(): Promise<string[]>
+  /** Which providers answered since the last reset — present when there is more than one. */
+  answeredBy?(): string[]
 }
 
 export const OPENROUTER_DEFAULT_MODELS = [

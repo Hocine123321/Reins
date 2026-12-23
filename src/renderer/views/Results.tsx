@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import type { SuiteResult } from '../../eval/runner'
 import { renderLedger } from '../../shared/ledger'
 import { sameVendor, vendorOf } from '../../shared/routing'
+import { formatUsd } from '../../shared/cost'
 import type { RunMode, RunResult, UndoEntry } from '../../shared/types'
 
 interface Props {
@@ -139,6 +140,7 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
               <th>Steps</th>
               <th>Tokens</th>
               <th>Misclicks</th>
+              <th>Cost</th>
               <th>Prefix stable</th>
             </tr>
           </thead>
@@ -154,6 +156,7 @@ export function Results({ result, report, lastRun, undo, onUndo }: Props): React
                 <td className="num">{s!.totalSteps}</td>
                 <td className="num">{s!.totalTokens}</td>
                 <td className="num">{s!.misclicks}</td>
+                <td className="num">{formatUsd(s!.totalCost)}</td>
                 <td>
                   <span className={`pill ${s!.prefixStability >= 0.9 ? 'ok' : 'warn'}`}>
                     {(s!.prefixStability * 100).toFixed(0)}%
