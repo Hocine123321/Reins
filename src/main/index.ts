@@ -6,8 +6,7 @@ import { LinuxX11Executor } from './executors/linux-x11'
 import { LinuxWaylandExecutor } from './wayland/executor'
 import { TASKS } from '../tasks/tasks'
 import { subscriptionCapability, subscriptionPlan } from './subscription'
-import { OpenRouterProvider } from '../providers/openrouter'
-import { DEFAULT_MODELS } from '../shared/routing'
+import { brainProvider, brainProblem, primaryModels, type BrainChoice } from '../product/brain'
 import { createMission, type MissionEvent } from '../product/mission'
 import { runMission } from '../product/run-mission'
 import { listMissions, loadMission, saveMission } from '../product/store'
@@ -174,13 +173,15 @@ ipcMain.handle('mission:list', async () => {
 
 ipcMain.handle('mission:get', async (_event, id: string) => loadMission(id))
 
-ipcMain.handle('mission:start', async (event, goal: string) => {
+ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice) => {
   const text = goal.trim()
   if (text === '') throw new Error('A mission needs a goal.')
   if (missionControl) throw new Error('A mission is already running.')
 
-  const key = process.env['HARNESS_OPENROUTER_KEY'] ?? ''
-  if (key.trim() === '') throw new Error('Add an OpenRouter key on the Lab window first.')
+  // A plain-language reason before anything is captured: a missing key, an
+  // endpoint that is not loopback and not https, or a tier with no model.
+  const problem = brainProblem(choice)
+  if (problem !== null) throw new Error(problem)
 
   const executor = new LinuxX11Executor()
   const capability = await executor.capability()
@@ -188,7 +189,8 @@ ipcMain.handle('mission:start', async (event, goal: string) => {
     throw new Error(`The X11 desktop is not ready: ${capability.problems.join(' ') || 'unknown reason'}`)
   }
 
-  const mission = createMission(text)
+  const models = primaryModels(choice)
+  const mission = createMission(text, models)
   const control = { stop: false, paused: false }
   missionControl = control
   const sender = event.sender
@@ -198,8 +200,8 @@ ipcMain.handle('mission:start', async (event, goal: string) => {
       const done = await runMission({
         mission,
         executor,
-        provider: new OpenRouterProvider(() => key),
-        models: DEFAULT_MODELS,
+        provider: brainProvider(choice),
+        models,
         maxSteps: 30,
         shouldStop: () => control.stop,
         shouldPause: () => control.paused,

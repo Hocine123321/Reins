@@ -68,6 +68,7 @@ export async function verify(input: VerifyInput): Promise<Verified> {
   const result = await input.provider.complete(input.model, {
     system: SYSTEM,
     user,
+    tier: 'verifier',
     ...(input.frame ? { image: input.frame } : {}),
     maxTokens: 400
   })

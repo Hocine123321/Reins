@@ -1,5 +1,6 @@
-import { runTask, type Models } from '../agent/runtime'
+import { runTask } from '../agent/runtime'
 import { createLedger, type Ledger } from '../shared/ledger'
+import type { Models } from '../shared/routing'
 import type { Executor, Planner, Screenshot, StepRecord } from '../shared/types'
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
@@ -78,6 +79,10 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
     status: missionStatus(result.verdict),
     ledger,
     steps: result.steps,
+    // The routing the mission actually ran with, and the providers that
+    // answered when a call failed over — both are part of the record.
+    models: opts.models,
+    ...(result.answeredBy ? { answeredBy: result.answeredBy } : {}),
     ...(result.verdict ? { verdict: result.verdict } : {}),
     ...(result.verifierFrame ? { verifierFrame: result.verifierFrame } : {}),
     usage: result.usage,

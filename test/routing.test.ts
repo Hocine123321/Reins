@@ -5,7 +5,7 @@ import { MockProvider } from '../src/providers/mock'
 import { renderToDataUrl } from '../src/renderer/fixture/renderNode'
 import { runSuite } from '../src/eval/runner'
 import { renderReportMarkdown } from '../src/eval/report'
-import { sameVendor, vendorOf } from '../src/shared/routing'
+import { sameVendor, vendorOf, localUrlProblem, normalizeLocalUrl } from '../src/shared/routing'
 
 describe('routing', () => {
   it('reads the vendor from a model id', () => {
@@ -39,4 +39,19 @@ describe('routing', () => {
     expect(report).toContain('verifier `qwen/qwen3.5-35b-a3b`')
     expect(report).toContain('decider `qwen/qwen3.5-0.8b`')
   }, 60_000)
+
+  it('accepts loopback http and https, and refuses plain http to another machine', () => {
+    expect(localUrlProblem('http://localhost:11434/v1')).toBeNull()
+    expect(localUrlProblem('http://127.0.0.1:8000/v1')).toBeNull()
+    expect(localUrlProblem('http://[::1]:1234/v1')).toBeNull()
+    expect(localUrlProblem('https://models.example.com/v1')).toBeNull()
+
+    expect(localUrlProblem('')).toMatch(/No local endpoint/)
+    expect(localUrlProblem('not a url')).toMatch(/not a valid URL/)
+    expect(localUrlProblem('ftp://localhost/v1')).toMatch(/http or https/)
+    expect(localUrlProblem('http://example.com/v1')).toMatch(/https/)
+    // The URL is shown on screen: credentials in it would be shown too.
+    expect(localUrlProblem('http://user:secret@localhost:11434/v1')).toMatch(/username or password/)
+    expect(normalizeLocalUrl(' http://localhost:11434/v1/ ')).toBe('http://localhost:11434/v1')
+  })
 })

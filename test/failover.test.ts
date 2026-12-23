@@ -33,7 +33,8 @@ describe('failover', () => {
 
     const result = await provider.complete('anthropic/claude-sonnet-5.5', {
       system: 's',
-      user: 'u'
+      user: 'u',
+      tier: 'worker'
     })
 
     expect(result.text).toBe('done "x"\n')
@@ -44,7 +45,7 @@ describe('failover', () => {
   it('throws the last failure when every provider fails', async () => {
     const provider = new FailoverProvider([{ label: 'OpenRouter', provider: failing() }])
     await expect(
-      provider.complete('anthropic/claude-sonnet-5.5', { system: 's', user: 'u' })
+      provider.complete('anthropic/claude-sonnet-5.5', { system: 's', user: 'u', tier: 'worker' })
     ).rejects.toThrow(/rate limited/)
   })
 })

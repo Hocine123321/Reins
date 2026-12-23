@@ -8,6 +8,7 @@ import type {
   SubscriptionInfo
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
+import type { BrainChoice } from '../product/brain'
 
 /**
  * The only surface the renderer can reach. Everything else — the providers, the
@@ -39,7 +40,8 @@ const api = {
     ipcRenderer.invoke('subscription:plan', id, goal),
   missionList: (): Promise<MissionSummary[]> => ipcRenderer.invoke('mission:list'),
   missionGet: (id: string): Promise<Mission | null> => ipcRenderer.invoke('mission:get', id),
-  missionStart: (goal: string): Promise<{ id: string }> => ipcRenderer.invoke('mission:start', goal),
+  missionStart: (goal: string, choice: BrainChoice): Promise<{ id: string }> =>
+    ipcRenderer.invoke('mission:start', goal, choice),
   missionStop: (): Promise<boolean> => ipcRenderer.invoke('mission:stop'),
   missionPause: (): Promise<boolean> => ipcRenderer.invoke('mission:pause'),
   missionConfirm: (ok: boolean): Promise<boolean> => ipcRenderer.invoke('mission:confirm', ok),

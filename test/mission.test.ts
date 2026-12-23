@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { FixtureExecutor } from '../src/main/executors/fixture'
 import { MockProvider } from '../src/providers/mock'
+import { CapabilityRouter } from '../src/providers/router'
 import { renderToDataUrl } from '../src/renderer/fixture/renderNode'
 import { createMission, missionStatus } from '../src/product/mission'
 import { runMission } from '../src/product/run-mission'
@@ -35,17 +36,18 @@ function executor(): FixtureExecutor {
 
 describe('a mission', () => {
   it('starts from the user’s words and no verdict', () => {
-    const mission = createMission('save the report as report.md')
+    const mission = createMission('save the report as report.md', models)
 
     expect(mission.goal).toBe('save the report as report.md')
     expect(mission.status).toBe('running')
     expect(mission.ledger.goal).toBe('save the report as report.md')
     expect(mission.steps).toEqual([])
+    expect(mission.models).toEqual(models)
     expect(mission.verdict).toBeUndefined()
   })
 
   it('ends done when the verifier passes', async () => {
-    const mission = createMission('save the report as report.md')
+    const mission = createMission('save the report as report.md', models)
     const done = await runMission({
       mission,
       executor: executor(),
@@ -63,7 +65,7 @@ describe('a mission', () => {
   }, 30_000)
 
   it('ends failed when the verifier fails', async () => {
-    const mission = createMission('save the report as report.md')
+    const mission = createMission('save the report as report.md', models)
     const done = await runMission({
       mission,
       executor: executor(),
@@ -80,7 +82,7 @@ describe('a mission', () => {
   it('is unverified — not passed — when no verifier ran', async () => {
     const exec = executor()
     const provider = new MockProvider(() => exec.currentTask?.script ?? [], 1)
-    const mission = createMission('do the thing')
+    const mission = createMission('do the thing', models)
     const done = await runMission({ mission, executor: exec, provider, models, maxSteps: 2 })
 
     expect(done.status).toBe('unverified')
@@ -96,7 +98,7 @@ describe('a mission', () => {
   it('writes a mission to disk and reads it back', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'harness-lab-missions-'))
     try {
-      const mission = createMission('a goal')
+      const mission = createMission('a goal', models)
       const path = await saveMission(mission, dir)
 
       expect(path.endsWith('.json')).toBe(true)
@@ -105,8 +107,65 @@ describe('a mission', () => {
       expect(loaded?.goal).toBe('a goal')
       expect(loaded?.status).toBe('running')
       expect(loaded?.ledger.goal).toBe('a goal')
+      expect(loaded?.models).toEqual(models)
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('keeps the routing on the mission and names the providers that answered after a failover', async () => {
+    const first: Provider = {
+      id: 'router',
+      label: 'OpenRouter',
+      complete: async (_model, opts) => {
+        if (opts.system.includes('You plan a computer-use task')) {
+          return { text: 'ITEM finish :: the goal is met on screen\n', usage: { input: 1, output: 1, cached: 0 } }
+        }
+        throw new Error('OpenRouter 401: invalid key')
+      },
+      decide: async () => {
+        throw new Error('OpenRouter 401: invalid key')
+      }
+    }
+    const second: Provider = {
+      id: 'router',
+      label: 'Local (localhost:11434)',
+      complete: async (_model, opts) => {
+        if (opts.system.includes('You are an independent verifier')) {
+          return { text: 'PASS goal :: the screen shows it\n', usage: { input: 1, output: 1, cached: 0 } }
+        }
+        return { text: 'done "finished"\n', usage: { input: 1, output: 1, cached: 0 } }
+      },
+      decide: async () => 'ask the user'
+    }
+    const routing = {
+      worker: 'anthropic/claude-sonnet-5.5',
+      verifier: 'google/gemini-4-carbon',
+      decider: 'deepseek/deepseek-flash'
+    }
+    const router = new CapabilityRouter([
+      { label: 'OpenRouter', provider: first, models: routing, vision: true },
+      {
+        label: 'Local (localhost:11434)',
+        provider: second,
+        models: { worker: 'qwen3.5:9b', verifier: 'qwen3.5-35b-a3b', decider: 'qwen3.5-0.8b' },
+        vision: true
+      }
+    ])
+    const mission = createMission('save the report as report.md', routing)
+    const done = await runMission({
+      mission,
+      executor: executor(),
+      provider: router,
+      models: routing,
+      maxSteps: 1
+    })
+
+    expect(done.status).toBe('done')
+    expect(done.models).toEqual(routing)
+    expect(done.answeredBy).toEqual(['OpenRouter', 'Local (localhost:11434)'])
+    // The planner's ledger item, written before the key was revoked, is still there.
+    expect(done.ledger.items.map((i) => i.id)).toEqual(['finish'])
+    expect(done.verdict?.pass).toBe(true)
+  }, 30_000)
 })

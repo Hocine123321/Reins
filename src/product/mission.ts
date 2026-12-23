@@ -1,4 +1,5 @@
 import { createLedger, type Ledger } from '../shared/ledger'
+import type { Models } from '../shared/routing'
 import type { StepRecord, TokenUsage, Verdict } from '../shared/types'
 
 /** What the main process sends the mission window while a mission runs. */
@@ -31,6 +32,10 @@ export interface Mission {
   ledger: Ledger
   /** Every step: the frame it saw, the commands it ran, the ledger it ended with. */
   steps: StepRecord[]
+  /** The routing the mission ran on: the model each tier used. Named in the history and the report. */
+  models: Models
+  /** The providers that answered during this mission, when more than one did — a failover. */
+  answeredBy?: string[]
   /** The verifier's last verdict, when it ran. */
   verdict?: Verdict
   /** The frame the verifier was shown when it wrote that verdict. */
@@ -47,7 +52,7 @@ export function newMissionId(now = Date.now()): string {
   return `m-${now.toString(36)}-${counter.toString(36)}`
 }
 
-export function createMission(goal: string, now = Date.now()): Mission {
+export function createMission(goal: string, models: Models, now = Date.now()): Mission {
   return {
     id: newMissionId(now),
     goal,
@@ -55,6 +60,7 @@ export function createMission(goal: string, now = Date.now()): Mission {
     status: 'running',
     ledger: createLedger(goal),
     steps: [],
+    models,
     usage: { input: 0, output: 0, cached: 0 },
     durationMs: 0
   }

@@ -1,4 +1,5 @@
 import type { CompleteOptions, CompleteResult, Provider } from './index'
+import { matchOption } from './index'
 import type { TokenUsage } from '../shared/types'
 
 const BASE = 'https://openrouter.ai/api/v1'
@@ -152,7 +153,8 @@ export class OpenRouterProvider implements Provider {
       const fallback = await this.complete(model, {
         system: `Answer with exactly one of: ${options.join(', ')}. Nothing else.`,
         user: question,
-        maxTokens: 8
+        maxTokens: 8,
+        tier: 'decider'
       })
       return matchOption(fallback.text, options)
     }
@@ -168,12 +170,6 @@ export class OpenRouterProvider implements Provider {
     const json = (await res.json()) as { data?: { id?: string }[] }
     return (json.data ?? []).map((m) => m.id ?? '').filter((id) => id !== '')
   }
-}
-
-function matchOption(text: string, options: string[]): string {
-  const lower = text.toLowerCase()
-  const hit = options.find((o) => lower.includes(o.toLowerCase()))
-  return hit ?? options[0] ?? 'no'
 }
 
 function pickString(value: unknown): string | null {

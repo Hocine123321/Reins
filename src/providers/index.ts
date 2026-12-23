@@ -1,8 +1,15 @@
 import type { TokenUsage } from '../shared/types'
+import type { Tier } from '../shared/routing'
 
 export interface CompleteOptions {
   system: string
   user: string
+  /**
+   * The tier this call serves. The capability router sends the call to a
+   * provider that has a model for this tier; a single provider uses the model
+   * id it was given.
+   */
+  tier: Tier
   /**
    * Data URL of the newest frame — the screenshot the model is acting on.
    * Absent when the prompt already describes the screen as an element list.
@@ -21,7 +28,7 @@ export interface CompleteResult {
 }
 
 export interface Provider {
-  readonly id: 'mock' | 'openrouter'
+  readonly id: 'mock' | 'openrouter' | 'local' | 'router'
   readonly label: string
   /**
    * Called once before each run. Stateful providers (the scripted one) must
@@ -35,6 +42,13 @@ export interface Provider {
   listModels?(): Promise<string[]>
   /** Which providers answered since the last reset — present when there is more than one. */
   answeredBy?(): string[]
+}
+
+/** The first option a reply names — what a bounded decision has to resolve to. */
+export function matchOption(text: string, options: string[]): string {
+  const lower = text.toLowerCase()
+  const hit = options.find((o) => lower.includes(o.toLowerCase()))
+  return hit ?? options[0] ?? 'no'
 }
 
 export const OPENROUTER_DEFAULT_MODELS = [

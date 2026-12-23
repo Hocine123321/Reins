@@ -2,8 +2,9 @@ import type { Executor, Planner, RunMode, RunResult, Screenshot, StepRecord } fr
 import type { Ledger } from '../shared/ledger'
 import type { Provider } from '../providers'
 import { TASKS, type Task } from '../tasks/tasks'
-import { runTask, type Models } from '../agent/runtime'
+import { runTask } from '../agent/runtime'
 import { runBaseline } from '../agent/baseline'
+import type { Models } from '../shared/routing'
 
 export interface SuiteOptions {
   tasks?: Task[]

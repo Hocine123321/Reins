@@ -1,13 +1,15 @@
 import React from 'react'
 import type { ExecutorCapability, PlannerChoice, SubscriptionInfo } from '../../shared/types'
-import type { Models } from '../../agent/runtime'
-import { sameVendor, vendorOf } from '../../shared/routing'
+import type { BrainChoice } from '../../product/brain'
+import { BrainCard, RoutingCard } from '../product/BrainControls'
 
 interface Props {
-  apiKey: string
-  setApiKey: (value: string) => void
-  engine: 'mock' | 'openrouter'
-  setEngine: (value: 'mock' | 'openrouter') => void
+  engine: 'mock' | 'openrouter' | 'local'
+  setEngine: (value: 'mock' | 'openrouter' | 'local') => void
+  choice: BrainChoice
+  setChoice: (value: BrainChoice) => void
+  /** Why the chosen brain cannot start a run, or null when it can. */
+  brainProblem: string | null
   desktop: 'fixture' | 'x11' | 'wayland'
   setDesktop: (value: 'fixture' | 'x11' | 'wayland') => void
   capability: ExecutorCapability | null
@@ -19,9 +21,7 @@ interface Props {
   progress: { done: number; total: number; label: string }
   onStart: () => void
   taskCount: number
-  models: Models
-  setModels: (value: Models) => void
-  /** The model ids the key can reach; empty when there is no key or no list. */
+  /** The model ids the configured providers can reach; empty when none could be listed. */
   availableModels: string[]
 }
 
@@ -29,15 +29,16 @@ interface Props {
  * Run: choose what drives the desktop and what thinks, then start the suite.
  *
  * The mock engine is the default so the app is useful with no key. The real
- * engine needs an OpenRouter key, which is held in memory and sent only to
- * openrouter.ai. The X11 desktop needs its prerequisites checked before it can
- * start, and says which one is missing when it cannot.
+ * engines are OpenRouter, the local endpoint, or OpenRouter failing over to
+ * the local endpoint. The X11 desktop needs its prerequisites checked before
+ * it can start, and says which one is missing when it cannot.
  */
 export function RunView({
-  apiKey,
-  setApiKey,
   engine,
   setEngine,
+  choice,
+  setChoice,
+  brainProblem,
   desktop,
   setDesktop,
   capability,
@@ -49,12 +50,10 @@ export function RunView({
   progress,
   onStart,
   taskCount,
-  models,
-  setModels,
   availableModels
 }: Props): React.ReactElement {
   const desktopReady = desktop === 'fixture' || (capability !== null && capability.problems.length === 0)
-  const canStart = !running && (engine === 'mock' || apiKey.trim() !== '') && desktopReady
+  const canStart = !running && desktopReady && (engine === 'mock' || brainProblem === null)
 
   return (
     <>
@@ -147,40 +146,7 @@ export function RunView({
         )}
       </div>
 
-      <h2>Brain</h2>
-      <div className="card">
-        <div className="row" style={{ marginBottom: 12 }}>
-          <button className={engine === 'mock' ? 'primary' : 'ghost'} onClick={() => setEngine('mock')}>
-            Mock · no key
-          </button>
-          <button className={engine === 'openrouter' ? 'primary' : 'ghost'} onClick={() => setEngine('openrouter')}>
-            OpenRouter
-          </button>
-        </div>
-
-        {engine === 'openrouter' ? (
-          <label className="field">
-            OpenRouter API key
-            <input
-              type="password"
-              value={apiKey}
-              placeholder="sk-or-v1-…"
-              onChange={(e) => setApiKey(e.target.value)}
-              spellCheck={false}
-            />
-          </label>
-        ) : (
-          <p className="muted" style={{ margin: 0 }}>
-            Replays a scripted sequence per task. Deterministic, offline, and honest about what it can prove: the
-            plumbing and the scoring, not the thesis.
-          </p>
-        )}
-
-        <div className="note">
-          The key is kept in memory for this session and sent only to <span className="mono">openrouter.ai</span>. It is
-          never written to disk and never logged.
-        </div>
-      </div>
+      <BrainCard engine={engine} setEngine={setEngine} choice={choice} setChoice={setChoice} />
 
       <h2>Planner</h2>
       <div className="card">
@@ -235,88 +201,17 @@ export function RunView({
 
         <div className="note">
           A subscription answers the planning call only — the one model call that writes the ledger items from the
-          goal, with no API key. The per-step worker, the verifier and the decider still use the OpenRouter key.
+          goal, with no API key. The per-step worker, the verifier and the decider still use the brain above.
           With the mock brain the planner is not called at all: the scripted oracle replays the task&apos;s own items.
         </div>
       </div>
 
-      <h2>Routing</h2>
-      <div className="card">
-        <table>
-          <thead>
-            <tr>
-              <th>Tier</th>
-              <th>Model</th>
-              <th>Why this tier exists</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Worker</td>
-              <td>
-                <input
-                  type="text"
-                  list="harness-lab-models"
-                  aria-label="Worker model"
-                  value={models.worker}
-                  spellCheck={false}
-                  onChange={(e) => setModels({ ...models, worker: e.target.value })}
-                />
-              </td>
-              <td className="muted">Emits the DSL lines. Small output, cheap, streamed.</td>
-            </tr>
-            <tr>
-              <td>Verifier</td>
-              <td>
-                <input
-                  type="text"
-                  list="harness-lab-models"
-                  aria-label="Verifier model"
-                  value={models.verifier}
-                  spellCheck={false}
-                  onChange={(e) => setModels({ ...models, verifier: e.target.value })}
-                />
-              </td>
-              <td className="muted">
-                A different vendor on purpose: a confident error survives checking by the model that made it.
-              </td>
-            </tr>
-            <tr>
-              <td>Decider</td>
-              <td>
-                <input
-                  type="text"
-                  list="harness-lab-models"
-                  aria-label="Decider model"
-                  value={models.decider}
-                  spellCheck={false}
-                  onChange={(e) => setModels({ ...models, decider: e.target.value })}
-                />
-              </td>
-              <td className="muted">Bounded questions — “is this done?”, “is this risky?”. Never a generation.</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <datalist id="harness-lab-models">
-          {availableModels.map((model) => (
-            <option key={model} value={model} />
-          ))}
-        </datalist>
-
-        {sameVendor(models.worker, models.verifier) && (
-          <div className="note">
-            The verifier is the same vendor as the worker ({vendorOf(models.worker)}) — a confident error survives
-            checking by the model that made it. Pick the verifier from another vendor.
-          </div>
-        )}
-
-        <p className="muted" style={{ marginBottom: 0 }}>
-          {availableModels.length > 0
-            ? `${availableModels.length} models are reachable with the key — pick one, or type an id.`
-            : 'No model list yet: add an OpenRouter key on the Brain card to pick from its models, or type an id.'}
-        </p>
-      </div>
+      <RoutingCard
+        engine={engine}
+        choice={choice}
+        setChoice={setChoice}
+        availableModels={availableModels}
+      />
 
       <h2>Start</h2>
       <div className="card">
@@ -330,9 +225,9 @@ export function RunView({
             </span>
           )}
         </div>
-        {engine === 'openrouter' && apiKey.trim() === '' && (
+        {engine !== 'mock' && brainProblem !== null && (
           <p className="muted" style={{ marginBottom: 0 }}>
-            Add a key to start, or switch to the mock brain.
+            {brainProblem}
           </p>
         )}
         {desktop !== 'fixture' && capability !== null && capability.problems.length > 0 && (

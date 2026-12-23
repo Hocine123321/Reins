@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TASKS, type Task } from '../tasks/tasks'
 import { MockProvider } from '../providers/mock'
-import { OpenRouterProvider } from '../providers/openrouter'
 import { FixtureExecutor } from '../main/executors/fixture'
 import { X11ProxyExecutor } from './executors/x11'
 import { WaylandProxyExecutor } from './executors/wayland'
@@ -9,8 +8,8 @@ import { SubscriptionPlanner } from './planners/subscription'
 import { runSuite, type SuiteResult } from '../eval/runner'
 import { renderReportMarkdown } from '../eval/report'
 import { renderToDataUrl } from './fixture/renderBrowser'
-import { DEFAULT_MODELS } from '../shared/routing'
-import type { Models } from '../agent/runtime'
+import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, NO_MODELS } from '../shared/routing'
+import { brainProblem, brainProvider, primaryModels, type BrainChoice } from '../product/brain'
 import type { Provider } from '../providers'
 import type {
   ExecutorCapability,
@@ -33,13 +32,20 @@ export type Tab = 'lab' | 'run' | 'results' | 'ledger' | 'telemetry'
 
 export function App(): React.ReactElement {
   const [tab, setTab] = useState<Tab>('lab')
-  const [apiKey, setApiKey] = useState('')
-  const [engine, setEngine] = useState<'mock' | 'openrouter'>('mock')
+  const [engine, setEngine] = useState<'mock' | 'openrouter' | 'local'>('mock')
+  const [choice, setChoice] = useState<BrainChoice>({
+    engine: 'openrouter',
+    apiKey: '',
+    localUrl: DEFAULT_LOCAL_URL,
+    fallback: false,
+    models: { ...DEFAULT_MODELS },
+    localModels: { ...NO_MODELS },
+    localVision: true
+  })
   const [desktop, setDesktop] = useState<'fixture' | 'x11' | 'wayland'>('fixture')
   const [capability, setCapability] = useState<ExecutorCapability | null>(null)
   const [planBrain, setPlanBrain] = useState<PlannerChoice>('worker')
   const [subscriptions, setSubscriptions] = useState<SubscriptionInfo[]>([])
-  const [models, setModels] = useState<Models>(DEFAULT_MODELS)
   const [availableModels, setAvailableModels] = useState<string[]>([])
   const [running, setRunning] = useState(false)
   const [progress, setProgress] = useState({ done: 0, total: 0, label: '' })
@@ -70,13 +76,22 @@ export function App(): React.ReactElement {
       // harness's doing.
       return new MockProvider(() => executor.currentTask?.script ?? [], 1)
     }
-    return new OpenRouterProvider(() => apiKey)
-  }, [engine, apiKey, executor])
+    return brainProvider(choice)
+  }, [engine, choice, executor])
+
+  const chooseEngine = useCallback((value: 'mock' | 'openrouter' | 'local') => {
+    setEngine(value)
+    if (value !== 'mock') setChoice((c) => ({ ...c, engine: value }))
+  }, [])
+
+  /** Why the chosen brain cannot start a run, or null when it can. */
+  const problem = useMemo(() => (engine === 'mock' ? null : brainProblem(choice)), [engine, choice])
 
   useEffect(() => {
-    // The model list comes from the key's own provider. Debounced so typing
-    // the key does not send a request per character.
-    if (engine !== 'openrouter' || apiKey.trim() === '') {
+    // The model list comes from the providers the brain can reach: the key's
+    // own, and the local endpoint when it is part of the brain. Debounced so
+    // typing a key or a URL does not send a request per character.
+    if (engine === 'mock') {
       setAvailableModels([])
       return
     }
@@ -98,7 +113,7 @@ export function App(): React.ReactElement {
       alive = false
       clearTimeout(timer)
     }
-  }, [engine, apiKey, provider])
+  }, [engine, provider])
 
   const tasks = TASKS
 
@@ -175,6 +190,13 @@ export function App(): React.ReactElement {
     async (subset: Task[]) => {
       setError(null)
 
+      // The per-task button on the Lab tab starts a run too: the brain is
+      // checked here as well as on the Run button, with the same reason.
+      if (engine !== 'mock' && problem !== null) {
+        setError(problem)
+        return
+      }
+
       // A real desktop can change between the capability report and the click
       // on Run, so it is re-checked here and the run is refused with the
       // reason rather than failing halfway with a raw error.
@@ -207,7 +229,7 @@ export function App(): React.ReactElement {
           tasks: subset,
           executor,
           provider,
-          models: models,
+          models: primaryModels(choice),
           modes,
           maxSteps: 30,
           planner,
@@ -237,7 +259,7 @@ export function App(): React.ReactElement {
         setRunning(false)
       }
     },
-    [desktop, executor, fixture, models, planner, provider, refreshCapability]
+    [choice, desktop, engine, executor, fixture, planner, problem, provider, refreshCapability]
   )
 
   const startAll = useCallback(() => void run(tasks), [run, tasks])
@@ -281,7 +303,13 @@ export function App(): React.ReactElement {
         <div className="sidebar-foot">
           {running ? `running · ${progress.done}/${progress.total}` : 'idle'}
           <br />
-          {engine === 'mock' ? 'mock brain (no key)' : 'OpenRouter'}
+          {engine === 'mock'
+            ? 'mock brain (no key)'
+            : engine === 'local'
+              ? 'local endpoint'
+              : choice.fallback
+                ? 'OpenRouter → local fallback'
+                : 'OpenRouter'}
           <br />
           {desktop === 'fixture' ? 'fixture desktop' : desktop === 'x11' ? 'X11 desktop' : 'Wayland desktop'}
         </div>
@@ -307,10 +335,11 @@ export function App(): React.ReactElement {
 
         {tab === 'run' && (
           <RunView
-            apiKey={apiKey}
-            setApiKey={setApiKey}
             engine={engine}
-            setEngine={setEngine}
+            setEngine={chooseEngine}
+            choice={choice}
+            setChoice={setChoice}
+            brainProblem={problem}
             desktop={desktop}
             setDesktop={setDesktop}
             capability={capability}
@@ -322,8 +351,6 @@ export function App(): React.ReactElement {
             progress={progress}
             onStart={startAll}
             taskCount={tasks.length}
-            models={models}
-            setModels={setModels}
             availableModels={availableModels}
           />
         )}

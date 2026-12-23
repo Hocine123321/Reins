@@ -17,17 +17,12 @@ import type {
 } from '../shared/types'
 import { diffPlan, parsePlan, PLAN_SYSTEM } from '../shared/plan'
 import { costFor } from '../shared/cost'
+import type { Models } from '../shared/routing'
 import { confirmReason } from '../product/safety'
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
 import { verify } from './verifier'
 import { scoreTask } from './score'
-
-export interface Models {
-  worker: string
-  verifier: string
-  decider: string
-}
 
 export interface RunOptions {
   task: Task
@@ -128,7 +123,8 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
         const planned = await provider.complete(models.worker, {
           system: PLAN_SYSTEM,
           user: `GOAL (verbatim): ${task.goal}`,
-          maxTokens: 260
+          maxTokens: 260,
+          tier: 'worker'
         })
         usage = addUsage(usage, planned.usage)
         cost += costFor(models.worker, planned.usage) ?? 0
@@ -246,6 +242,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     const result = await provider.complete(models.worker, {
       system: prompt.system,
       user: prompt.user,
+      tier: 'worker',
       ...(prompt.image ? { image: prompt.image } : {}),
       maxTokens: 320,
       onDelta: (delta) => {
@@ -289,6 +286,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
         const retryResult = await provider.complete(models.worker, {
           system: retryPrompt.system,
           user: retryPrompt.user,
+          tier: 'worker',
           ...(retryPrompt.image ? { image: retryPrompt.image } : {}),
           maxTokens: 320,
           onDelta: (delta) => {
@@ -430,7 +428,8 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
         system: renderPrompt(repairBands).system,
         user: `Verification failed. Still missing:\n${verdict.missing.map((m) => `- ${m}`).join('\n')}\n\nEmit commands to fix exactly these, then "done".`,
         ...(repairFrame ? { image: repairFrame } : {}),
-        maxTokens: 200
+        maxTokens: 200,
+        tier: 'worker'
       })
       usage = addUsage(usage, repair.usage)
 

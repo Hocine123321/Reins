@@ -46,7 +46,7 @@ The `Electron launches` job already proves the window reaches `did-finish-load` 
 
 ### 3. The thesis, which needs a real model
 
-Only this level tests the actual claim. In the app: **Run → OpenRouter → paste a key → Run all 20 tasks**. Expect a few dollars; 40 runs at up to 30 steps each is not free.
+Only this level tests the actual claim. In the app: **Run → OpenRouter → paste a key** (or **Local endpoint** for a local model) **→ Run all 20 tasks**. Expect a few dollars; 40 runs at up to 30 steps each is not free.
 
 Then read the **Lift** number. Below 1.15× and the harness is not earning its complexity — a real result, not a failure, and the reason the app exists.
 
@@ -72,11 +72,16 @@ The first slice of the full app is in the console:
 
 ```bash
 HARNESS_OPENROUTER_KEY=sk-or-… pnpm mission "put the Q1 numbers in column B"
+
+# or on a local endpoint, with no key at all
+HARNESS_LOCAL_URL=http://localhost:11434/v1 \
+HARNESS_LOCAL_MODELS="qwen3.5:9b,qwen3.5-35b-a3b,qwen3.5-0.8b" \
+pnpm mission "put the Q1 numbers in column B"
 ```
 
-It runs the same loop on the X11 desktop — planner, bands, ledger, streaming, verifier — fed a goal you typed instead of one of the twenty fixture tasks. The verifier's verdict ends it: `done`, `failed`, or `unverified` when no verifier ran. The mission is written to `~/.harness-lab/missions/` (or `HARNESS_MISSIONS_DIR`).
+It runs the same loop on the X11 desktop — planner, bands, ledger, streaming, verifier — fed a goal you typed instead of one of the twenty fixture tasks. The verifier's verdict ends it: `done`, `failed`, or `unverified` when no verifier ran. The mission, its routing (`worker · verifier · decider`), and any failover are written to `~/.harness-lab/missions/` (or `HARNESS_MISSIONS_DIR`). With both the key and the local endpoint set, OpenRouter answers first and the local endpoint takes over when a call fails.
 
-**The mission window** opens next to the lab window: a goal field, Start, the live screen, the ledger, the steps and the verdict, and the missions on disk in the sidebar. Escape stops a running mission and Pause/Resume holds it between steps — nothing is spent while paused.
+**The mission window** opens next to the lab window: a goal field, Start, the live screen, the ledger, the steps and the verdict, and the missions on disk in the sidebar. It has the same **Brain** and **Routing** as the Run tab — an OpenRouter key or a local endpoint, an optional fallback, and a model per tier — and a finished mission names the routing it ran with and the providers that answered when a call failed over. Escape stops a running mission and Pause/Resume holds it between steps — nothing is spent while paused.
 
 **Two safety rules are asked, not assumed.** A submit or a delete, and a type into a password field, ask before they run: the mission window shows the question with **Confirm** and **Skip it**, and a skipped command is recorded as `not confirmed` and skipped. The rules live in `src/product/safety.ts`.
 
@@ -115,11 +120,15 @@ In the app, **Run → Desktop** picks which one drives the suite. The X11 option
 
 A real desktop has no element tree, so the screenshot travels with the prompt — in the volatile band, never in the cached prefix — and the model is told to click the coordinates it reads from the frame. The naive baseline gets the same frame, or the comparison would not be fair. The fixture's element list already describes its screen, so no frame is sent there.
 
-**Run → Planner** picks who answers the one planning call: the worker model on the OpenRouter key, or a subscription CLI already signed in on this machine — Claude Code (`claude -p`), Codex CLI (`codex exec`) or OpenCode (`opencode run`). The Run tab shows which CLIs were found on the `PATH`. A subscription answers the planning call **only**: the per-step worker, the verifier and the decider still use the key. With the mock brain the planner is not called. If the planning call fails — from either source — the run falls back to the task's own declared items, as it always did.
+**Run → Planner** picks who answers the one planning call: the worker model on the brain (OpenRouter or the local endpoint), or a subscription CLI already signed in on this machine — Claude Code (`claude -p`), Codex CLI (`codex exec`) or OpenCode (`opencode run`). The Run tab shows which CLIs were found on the `PATH`. A subscription answers the planning call **only**: the per-step worker, the verifier and the decider still use the brain chosen on the Brain card. With the mock brain the planner is not called. If the planning call fails — from either source — the run falls back to the task's own declared items, as it always did.
 
 **Run → Routing** makes each tier editable — pick a model from the ones the key can reach, or type an id — and says plainly when the verifier is the same vendor as the worker. The chosen routing is kept on the run, so the Results tab and the report name the models that actually answered.
 
 **The verifier sees the frame.** On a real desktop there is no description to read, so the final screenshot is sent with the verifier's call, and the verdict records the frame it judged from — shown in Results under the per-criterion evidence. On the fixture the textual description stays as it is.
+
+**A local model, and a fallback.** **Run → Brain → Local endpoint** runs every call on an OpenAI-compatible server — Ollama (`http://localhost:11434/v1`), vLLM (`http://localhost:8000/v1`), LM Studio — through its two routes, `/chat/completions` and `/models`. No OpenRouter request is made at all on this engine. On the OpenRouter brain, **Fall over to the local endpoint when a call fails** sends a call that throws — a revoked key, a rate limit — to the local endpoint next, with that endpoint's own model per tier: the Routing card has a local column, because OpenRouter model ids are not the ones Ollama has. The ledger belongs to the runtime and is not touched by a failover; the report names the providers that answered.
+
+**The capability router** (`src/providers/router.ts`) sits in front of the routes. Every call is a job for one tier; each route declares what it can do — the model it runs for that tier, and whether its models can read a screenshot. A route marked text-only is skipped when a frame travels with the call, and when no route can read the frame the call refuses with that reason instead of sending an image to a model that cannot see it. The routing is kept on the mission and named in the record.
 
 ## The twenty tasks
 
@@ -147,6 +156,8 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 
 **Wayland capture goes through the portal, and input does not.** The Wayland desktop requests a screen cast from `xdg-desktop-portal` — the portal shows its permission dialog, the response arrives after you accept it, and the stream is re-requested after sleep. Frames come off the PipeWire node through `gst-launch-1.0`. Input is still `xdotool` over XWayland: it reaches X11 windows, not native Wayland windows, and the capability report states that on the check itself rather than letting clicks silently miss.
 
+**A local endpoint is trusted with what you tell it, and its vision is declared, not detected.** The screen — and the key, if one is set — goes to the local endpoint's URL, so loopback may be plain http and any other host must be https; the request is sent with `redirect: 'error'` so a redirect cannot carry the screen to an unnamed address, and a URL with a username or password is refused because it is shown on screen. Whether the local models can read a screenshot is a checkbox, not a probe: unchecked, they are routed the text-only tiers only, and a frame-carrying call with no vision route is refused in plain words. There is no `/responses` and no `/decisions` on the local endpoint, so the decider's bounded question goes through `/chat/completions` with a cap of 8 tokens. A server that ignores `stream` still answers — its text is handed over in one piece — and a stream that sends no usage is recorded with no tokens, never an invented count. **A run that failed over is priced at the primary model's rate:** the runtime prices each call by the tier's model on the first route, so tokens the local endpoint answered are counted at the OpenRouter model's price rather than at zero — the cost of a failover run is an upper bound, not a bill.
+
 ## Layout
 
 ```
@@ -155,11 +166,14 @@ src/renderer/fixture/   the desktop, its painter, and the two renderers
 src/main/executors/     fixture and Linux X11
 src/main/wayland/       the xdg-desktop-portal screen cast and its executor
 src/agent/         runtime (harness), baseline, verifier
-src/providers/     mock and OpenRouter
+src/providers/     local (OpenAI-compatible), mock, OpenRouter, capability router
+src/product/       mission, brain (the routes per tier), safety, store
 src/tasks/         the twenty tasks and their predicates
 src/eval/          runner and report
 src/renderer/views/     Lab, Run, Results, Ledger, Telemetry
+src/renderer/product/   the mission window and the Brain/Routing cards
 scripts/score.ts   headless scorer, used by CI
+scripts/mission.ts the mission console
 ```
 
 ## CI

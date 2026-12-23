@@ -1,19 +1,33 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Mission, MissionEvent, MissionSummary } from '../../product/mission'
+import type { BrainChoice } from '../../product/brain'
+import { brainProblem, brainProvider } from '../../product/brain'
 import type { Ledger } from '../../shared/ledger'
 import { renderLedger } from '../../shared/ledger'
-import { formatUsd } from '../../shared/cost'
+import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, NO_MODELS } from '../../shared/routing'
 import type { StepRecord } from '../../shared/types'
+import { BrainCard, RoutingCard } from './BrainControls'
 
 /**
- * The mission window: the first slice of the full app.
+ * The mission window: the app.
  *
- * A goal, Start, the live screen, the ledger, the steps, the verdict — and the
- * missions already on disk. Escape stops the mission: it is checked between
- * steps and the run says so in its evidence.
+ * A goal, the brain and routing it runs on, Start, the live screen, the
+ * ledger, the steps, the verdict — and the missions already on disk, each
+ * carrying the routing it ran with. Escape stops the mission: it is checked
+ * between steps and the run says so in its evidence.
  */
 export function MissionApp(): React.ReactElement {
   const [goal, setGoal] = useState('')
+  const [choice, setChoice] = useState<BrainChoice>({
+    engine: 'openrouter',
+    apiKey: '',
+    localUrl: DEFAULT_LOCAL_URL,
+    fallback: false,
+    models: { ...DEFAULT_MODELS },
+    localModels: { ...NO_MODELS },
+    localVision: true
+  })
+  const [availableModels, setAvailableModels] = useState<string[]>([])
   const [running, setRunning] = useState(false)
   const [paused, setPaused] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -23,6 +37,8 @@ export function MissionApp(): React.ReactElement {
   const [mission, setMission] = useState<Mission | null>(null)
   const [history, setHistory] = useState<MissionSummary[]>([])
   const [error, setError] = useState<string | null>(null)
+
+  const problem = useMemo(() => brainProblem(choice), [choice])
 
   const refreshHistory = useCallback(async () => {
     try {
@@ -35,6 +51,29 @@ export function MissionApp(): React.ReactElement {
   useEffect(() => {
     void refreshHistory()
   }, [refreshHistory])
+
+  useEffect(() => {
+    // The model list comes from the providers the brain can reach: the key's
+    // own, and the local endpoint when it is part of the brain. Debounced so
+    // typing a key or a URL does not send a request per character.
+    let alive = true
+    const timer = setTimeout(() => {
+      const pending = brainProvider(choice).listModels?.()
+      if (!pending) return
+      void pending
+        .then((list) => {
+          if (alive) setAvailableModels(list)
+        })
+        .catch(() => {
+          if (alive) setAvailableModels([])
+        })
+    }, 400)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+    // Only the fields that decide what can be listed; the routing ids do not.
+  }, [choice.engine, choice.apiKey, choice.fallback, choice.localUrl])
 
   useEffect(() => {
     return window.harnessLab.onMissionEvent((event: MissionEvent) => {
@@ -72,13 +111,18 @@ export function MissionApp(): React.ReactElement {
     setMission(null)
     setScreen('')
     try {
-      await window.harnessLab.missionStart(goal)
+      await window.harnessLab.missionStart(goal, choice)
       setRunning(true)
       setPaused(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
-  }, [goal])
+  }, [goal, choice])
+
+  const setEngine = useCallback((value: 'mock' | 'openrouter' | 'local') => {
+    if (value === 'mock') return
+    setChoice((c) => ({ ...c, engine: value }))
+  }, [])
 
   const openMission = useCallback(async (id: string) => {
     const loaded = await window.harnessLab.missionGet(id)
@@ -106,6 +150,12 @@ export function MissionApp(): React.ReactElement {
         ))}
         <div className="sidebar-foot">
           {running ? (paused ? 'paused' : 'running · Esc stops') : 'idle'}
+          <br />
+          {choice.engine === 'local'
+            ? 'local endpoint'
+            : choice.fallback
+              ? 'OpenRouter → local fallback'
+              : 'OpenRouter'}
         </div>
       </nav>
 
@@ -164,7 +214,11 @@ export function MissionApp(): React.ReactElement {
             />
           </label>
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="primary" disabled={running || goal.trim() === ''} onClick={() => void start()}>
+            <button
+              className="primary"
+              disabled={running || goal.trim() === '' || problem !== null}
+              onClick={() => void start()}
+            >
               Start
             </button>
             <button className="ghost" disabled={!running} onClick={() => void window.harnessLab.missionStop()}>
@@ -178,7 +232,22 @@ export function MissionApp(): React.ReactElement {
               {paused ? 'Resume' : 'Pause'}
             </button>
           </div>
+          {problem !== null && (
+            <p className="muted" style={{ marginBottom: 0 }}>
+              {problem}
+            </p>
+          )}
         </div>
+
+        <BrainCard
+          engine={choice.engine}
+          setEngine={setEngine}
+          choice={choice}
+          setChoice={setChoice}
+          allowMock={false}
+        />
+
+        <RoutingCard engine={choice.engine} choice={choice} setChoice={setChoice} availableModels={availableModels} />
 
         {mission && (
           <>
@@ -206,6 +275,18 @@ export function MissionApp(): React.ReactElement {
                 <p className="muted" style={{ margin: 0 }}>
                   No verifier ran — the mission is unverified, not passed.
                 </p>
+              )}
+              {mission.models && (
+                <p className="muted" style={{ marginBottom: 0 }}>
+                  Routing: worker <span className="mono">{mission.models.worker}</span> · verifier{' '}
+                  <span className="mono">{mission.models.verifier}</span> · decider{' '}
+                  <span className="mono">{mission.models.decider}</span>
+                </p>
+              )}
+              {mission.answeredBy && mission.answeredBy.length > 1 && (
+                <div className="note">
+                  A call failed over mid-mission: {mission.answeredBy.join(' → ')}. The ledger was kept.
+                </div>
               )}
             </div>
           </>

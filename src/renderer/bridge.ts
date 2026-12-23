@@ -7,6 +7,7 @@ import type {
   SubscriptionInfo
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
+import type { BrainChoice } from '../product/brain'
 
 /**
  * The part of the preload bridge the renderer uses.
@@ -34,7 +35,7 @@ export interface HarnessBridge {
   subscriptionPlan: (id: SubscriptionId, goal: string) => Promise<string>
   missionList: () => Promise<MissionSummary[]>
   missionGet: (id: string) => Promise<Mission | null>
-  missionStart: (goal: string) => Promise<{ id: string }>
+  missionStart: (goal: string, choice: BrainChoice) => Promise<{ id: string }>
   missionStop: () => Promise<boolean>
   missionPause: () => Promise<boolean>
   missionConfirm: (ok: boolean) => Promise<boolean>

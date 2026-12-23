@@ -3,7 +3,7 @@ import { renderNaivePrompt } from '../shared/bands'
 import type { ActResult, Command, Executor, RunResult, Screenshot, StepRecord, TokenUsage } from '../shared/types'
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
-import type { Models } from './runtime'
+import type { Models } from '../shared/routing'
 import { costFor } from '../shared/cost'
 import { scoreTask } from './score'
 
@@ -61,6 +61,7 @@ export async function runBaseline(opts: BaselineOptions): Promise<RunResult> {
     const result = await provider.complete(models.worker, {
       system: prompt.system,
       user: prompt.user,
+      tier: 'worker',
       ...(prompt.image ? { image: prompt.image } : {}),
       maxTokens: 120
     })
