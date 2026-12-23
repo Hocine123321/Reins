@@ -26,7 +26,10 @@ export default defineConfig({
     plugins: [react()],
     build: {
       rollupOptions: {
-        input: { index: resolve(root, 'src/renderer/index.html') }
+        input: {
+          index: resolve(root, 'src/renderer/index.html'),
+          mission: resolve(root, 'src/renderer/mission.html')
+        }
       }
     }
   }

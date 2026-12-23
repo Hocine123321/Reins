@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, powerMonitor, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, powerMonitor, shell, type WebContents } from 'electron'
 import { join } from 'node:path'
 import { renderToDataUrl } from '../renderer/fixture/renderNode'
 import { FixtureExecutor } from './executors/fixture'
@@ -6,6 +6,11 @@ import { LinuxX11Executor } from './executors/linux-x11'
 import { LinuxWaylandExecutor } from './wayland/executor'
 import { TASKS } from '../tasks/tasks'
 import { subscriptionCapability, subscriptionPlan } from './subscription'
+import { OpenRouterProvider } from '../providers/openrouter'
+import { DEFAULT_MODELS } from '../shared/routing'
+import { createMission, type MissionEvent } from '../product/mission'
+import { runMission } from '../product/run-mission'
+import { listMissions, loadMission, saveMission } from '../product/store'
 import type { Command, SubscriptionId } from '../shared/types'
 
 const isSmokeTest = process.argv.includes('--smoke')
@@ -44,6 +49,38 @@ function createWindow(): void {
     void window.loadURL(devUrl)
   } else {
     void window.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+let missionWindow: BrowserWindow | null = null
+
+/**
+ * The mission window: the app — a goal, Start, the live screen, the ledger,
+ * the verdict, and the missions already on disk.
+ */
+function createMissionWindow(): void {
+  missionWindow = new BrowserWindow({
+    width: 1100,
+    height: 860,
+    backgroundColor: '#0d1117',
+    title: 'Harness',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  })
+
+  missionWindow.on('closed', () => {
+    missionWindow = null
+  })
+
+  const devUrl = process.env['ELECTRON_RENDERER_URL']
+  if (devUrl) {
+    void missionWindow.loadURL(`${devUrl}/mission.html`)
+  } else {
+    void missionWindow.loadFile(join(__dirname, '../renderer/mission.html'))
   }
 }
 
@@ -116,8 +153,78 @@ ipcMain.handle('key:present', async () => (process.env['HARNESS_OPENROUTER_KEY']
 
 ipcMain.handle('app:version', async () => app.getVersion())
 
+// ---- the mission window: the first slice of the full app ----
+
+let missionControl: { stop: boolean } | null = null
+
+function sendMission(webContents: WebContents, event: MissionEvent): void {
+  if (!webContents.isDestroyed()) webContents.send('mission:event', event)
+}
+
+ipcMain.handle('mission:list', async () => {
+  const ids = await listMissions()
+  const out: { id: string; goal: string; createdAt: number; status: string }[] = []
+  for (const id of ids) {
+    const mission = await loadMission(id)
+    if (mission) out.push({ id: mission.id, goal: mission.goal, createdAt: mission.createdAt, status: mission.status })
+  }
+  return out.sort((a, b) => b.createdAt - a.createdAt)
+})
+
+ipcMain.handle('mission:get', async (_event, id: string) => loadMission(id))
+
+ipcMain.handle('mission:start', async (event, goal: string) => {
+  const text = goal.trim()
+  if (text === '') throw new Error('A mission needs a goal.')
+  if (missionControl) throw new Error('A mission is already running.')
+
+  const key = process.env['HARNESS_OPENROUTER_KEY'] ?? ''
+  if (key.trim() === '') throw new Error('Add an OpenRouter key on the Lab window first.')
+
+  const executor = new LinuxX11Executor()
+  const capability = await executor.capability()
+  if (capability.kind !== 'x11') {
+    throw new Error(`The X11 desktop is not ready: ${capability.problems.join(' ') || 'unknown reason'}`)
+  }
+
+  const mission = createMission(text)
+  const control = { stop: false }
+  missionControl = control
+  const sender = event.sender
+
+  void (async () => {
+    try {
+      const done = await runMission({
+        mission,
+        executor,
+        provider: new OpenRouterProvider(() => key),
+        models: DEFAULT_MODELS,
+        maxSteps: 30,
+        shouldStop: () => control.stop,
+        onStep: (step) => sendMission(sender, { type: 'step', step }),
+        onShot: (shot) => sendMission(sender, { type: 'shot', dataUrl: shot.dataUrl }),
+        onLedger: (ledger) => sendMission(sender, { type: 'ledger', ledger })
+      })
+      await saveMission(done)
+      sendMission(sender, { type: 'done', mission: done })
+    } catch (err) {
+      sendMission(sender, { type: 'error', message: err instanceof Error ? err.message : String(err) })
+    } finally {
+      missionControl = null
+    }
+  })()
+
+  return { id: mission.id }
+})
+
+ipcMain.handle('mission:stop', async () => {
+  if (missionControl) missionControl.stop = true
+  return missionControl !== null
+})
+
 app.whenReady().then(() => {
   createWindow()
+  if (!isSmokeTest) createMissionWindow()
 
   // A suspend kills the PipeWire stream. On resume the stream is dropped so the
   // next frame asks the portal again, instead of showing a frozen frame and

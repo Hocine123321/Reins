@@ -1,8 +1,24 @@
 import { createLedger, type Ledger } from '../shared/ledger'
 import type { StepRecord, TokenUsage, Verdict } from '../shared/types'
 
+/** What the main process sends the mission window while a mission runs. */
+export type MissionEvent =
+  | { type: 'step'; step: StepRecord }
+  | { type: 'shot'; dataUrl: string }
+  | { type: 'ledger'; ledger: Ledger }
+  | { type: 'done'; mission: Mission }
+  | { type: 'error'; message: string }
+
 /** Where a mission stands: still running, or how the verifier left it. */
 export type MissionStatus = 'running' | 'done' | 'failed' | 'unverified'
+
+/** What the history list shows for a mission on disk. */
+export interface MissionSummary {
+  id: string
+  goal: string
+  createdAt: number
+  status: MissionStatus
+}
 
 export interface Mission {
   id: string

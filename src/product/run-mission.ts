@@ -12,6 +12,8 @@ export interface MissionOptions {
   models: Models
   planner?: Planner
   maxSteps?: number
+  /** True when the user has stopped the mission — checked between steps. */
+  shouldStop?: () => boolean
   onStep?: (step: StepRecord) => void
   onLedger?: (ledger: Ledger) => void
   onShot?: (shot: Screenshot) => void
@@ -49,6 +51,7 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
     mode: 'harness',
     ...(opts.maxSteps ? { maxSteps: opts.maxSteps } : {}),
     ...(opts.planner ? { planner: opts.planner } : {}),
+    ...(opts.shouldStop ? { shouldStop: opts.shouldStop } : {}),
     judge: (verdict) =>
       verdict
         ? {

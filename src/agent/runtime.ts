@@ -58,6 +58,8 @@ export interface RunOptions {
    * — and the run records why.
    */
   budget?: number
+  /** True when the user has stopped the run — checked between steps. */
+  shouldStop?: () => boolean
 }
 
 const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, cached: 0 })
@@ -163,7 +165,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   let finished = false
   let claimedSummary = ''
 
-  for (let index = 0; index < maxSteps && !finished; index += 1) {
+  for (let index = 0; index < maxSteps && !finished && !opts.shouldStop?.(); index += 1) {
     const shot = await executor.screenshot()
     opts.onShot?.(shot)
     const elements = await executor.elements()
@@ -325,8 +327,9 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   let verifierEvidence: string[] = []
   let lastVerdict: Verdict | null = null
   let verifierFrame: string | undefined
+  const stopped = opts.shouldStop?.() === true
 
-  if (mode === 'harness' && provider.id !== 'mock' && !budgetExceeded) {
+  if (mode === 'harness' && provider.id !== 'mock' && !budgetExceeded && !stopped) {
     for (let round = 0; round < 2; round += 1) {
       // The fixture's description describes the screen; a real desktop has
       // none, so the final frame itself is what the verifier judges from.
@@ -437,7 +440,9 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   } else if (mode === 'harness') {
     verifierEvidence = budgetExceeded
       ? [`the run stopped: its budget of $${(opts.budget ?? 0).toFixed(2)} was spent ($${cost.toFixed(2)})`]
-      : ['mock provider: verification not exercised (no judgement available)']
+      : stopped
+        ? ['the run was stopped by the user before verification']
+        : ['mock provider: verification not exercised (no judgement available)']
   }
 
   // The ledger as it stands at the end — after verification and repair, not

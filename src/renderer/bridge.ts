@@ -6,6 +6,7 @@ import type {
   SubscriptionId,
   SubscriptionInfo
 } from '../shared/types'
+import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 
 /**
  * The part of the preload bridge the renderer uses.
@@ -31,6 +32,11 @@ export interface HarnessBridge {
   waylandStats: () => Promise<{ noChangeClicks: number; interrupts: number }>
   subscriptions: () => Promise<SubscriptionInfo[]>
   subscriptionPlan: (id: SubscriptionId, goal: string) => Promise<string>
+  missionList: () => Promise<MissionSummary[]>
+  missionGet: (id: string) => Promise<Mission | null>
+  missionStart: (goal: string) => Promise<{ id: string }>
+  missionStop: () => Promise<boolean>
+  onMissionEvent: (callback: (event: MissionEvent) => void) => () => void
 }
 
 declare global {

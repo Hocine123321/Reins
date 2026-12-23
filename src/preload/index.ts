@@ -7,6 +7,7 @@ import type {
   SubscriptionId,
   SubscriptionInfo
 } from '../shared/types'
+import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 
 /**
  * The only surface the renderer can reach. Everything else — the providers, the
@@ -36,6 +37,17 @@ const api = {
   subscriptions: (): Promise<SubscriptionInfo[]> => ipcRenderer.invoke('subscription:check'),
   subscriptionPlan: (id: SubscriptionId, goal: string): Promise<string> =>
     ipcRenderer.invoke('subscription:plan', id, goal),
+  missionList: (): Promise<MissionSummary[]> => ipcRenderer.invoke('mission:list'),
+  missionGet: (id: string): Promise<Mission | null> => ipcRenderer.invoke('mission:get', id),
+  missionStart: (goal: string): Promise<{ id: string }> => ipcRenderer.invoke('mission:start', goal),
+  missionStop: (): Promise<boolean> => ipcRenderer.invoke('mission:stop'),
+  onMissionEvent: (callback: (event: MissionEvent) => void): (() => void) => {
+    const listener = (_event: unknown, data: MissionEvent): void => callback(data)
+    ipcRenderer.on('mission:event', listener)
+    return () => {
+      ipcRenderer.removeListener('mission:event', listener)
+    }
+  },
   setKey: (value: string): Promise<boolean> => ipcRenderer.invoke('key:set', value),
   hasKey: (): Promise<boolean> => ipcRenderer.invoke('key:present'),
   version: (): Promise<string> => ipcRenderer.invoke('app:version')

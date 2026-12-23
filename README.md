@@ -76,6 +76,8 @@ HARNESS_OPENROUTER_KEY=sk-or-… pnpm mission "put the Q1 numbers in column B"
 
 It runs the same loop on the X11 desktop — planner, bands, ledger, streaming, verifier — fed a goal you typed instead of one of the twenty fixture tasks. The verifier's verdict ends it: `done`, `failed`, or `unverified` when no verifier ran. The mission is written to `~/.harness-lab/missions/` (or `HARNESS_MISSIONS_DIR`).
 
+**The mission window** opens next to the lab window: a goal field, Start, the live screen, the ledger, the steps and the verdict, and the missions on disk in the sidebar. Escape stops a running mission (checked between steps). Pause and resume are not built yet.
+
 ## What is measured
 
 | Metric | Why it matters |
