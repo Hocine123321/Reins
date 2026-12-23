@@ -10,7 +10,7 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
-import type { UpdateState } from '../main/updates'
+import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
 
 /**
  * The only surface the renderer can reach. Everything else — the providers, the
@@ -75,6 +75,14 @@ const api = {
   version: (): Promise<string> => ipcRenderer.invoke('app:version'),
   nativeDesktop: (): Promise<DesktopId> => ipcRenderer.invoke('desktop:native'),
   checkUpdate: (): Promise<UpdateState> => ipcRenderer.invoke('updates:check'),
+  downloadUpdate: (): Promise<UpdateDownload> => ipcRenderer.invoke('updates:download'),
+  onUpdateProgress: (callback: (progress: UpdateProgress) => void): (() => void) => {
+    const listener = (_event: unknown, data: UpdateProgress): void => callback(data)
+    ipcRenderer.on('updates:progress', listener)
+    return () => {
+      ipcRenderer.removeListener('updates:progress', listener)
+    }
+  },
   openRelease: (url?: string): Promise<boolean> => ipcRenderer.invoke('shell:release', url ?? ''),
   openPrivacy: (kind: 'accessibility' | 'screen-recording'): Promise<boolean> =>
     ipcRenderer.invoke('shell:privacy', kind)

@@ -7,6 +7,7 @@ import {
   shell,
   type WebContents
 } from 'electron'
+import { chmod, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { renderToDataUrl } from '../renderer/fixture/renderNode'
 import { FixtureExecutor } from './executors/fixture'
@@ -23,7 +24,15 @@ import { runMission } from '../product/run-mission'
 import { listMissions, loadMission, saveMission } from '../product/store'
 import { nativeDesktop } from './desktop'
 import { missionNotice, shouldNotify, type MissionEnd } from './notify'
-import { parseReleaseSha, updateState, type UpdateState } from './updates'
+import {
+  parseReleaseAssets,
+  parseReleaseSha,
+  pickAsset,
+  updateState,
+  type UpdateDownload,
+  type UpdateProgress,
+  type UpdateState
+} from './updates'
 import type { Command, DesktopId, SubscriptionId } from '../shared/types'
 
 /**
@@ -271,6 +280,69 @@ ipcMain.handle('updates:check', async (): Promise<UpdateState> => {
     return { ...next, ...(next.state === 'current' || next.state === 'available' ? { url } : {}) }
   } catch (err) {
     return { state: 'unknown', current, detail: err instanceof Error ? err.message : String(err) }
+  }
+})
+
+// The one-click update: ask the release for its assets, choose the installer
+// for this platform and architecture, download it into the Downloads folder
+// while the window shows the bytes arriving, and open it with the system
+// when it arrives. The installer still does the replacing.
+ipcMain.handle('updates:download', async (event): Promise<UpdateDownload> => {
+  const sender = event.sender
+  const progress = (data: UpdateProgress): void => {
+    if (!sender.isDestroyed()) sender.send('updates:progress', data)
+  }
+  try {
+    const res = await fetch(RELEASE_API, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Harness-Lab' }
+    })
+    if (!res.ok) return { ok: false, detail: `GitHub answered ${res.status} for the release` }
+    const json = (await res.json()) as Record<string, unknown>
+    const asset = pickAsset(parseReleaseAssets(json), process.platform, process.arch)
+    if (asset === null) {
+      return { ok: false, detail: 'the release has no installer for this platform and architecture' }
+    }
+
+    const path = join(app.getPath('downloads'), asset.name)
+    const download = await fetch(asset.url, { headers: { 'User-Agent': 'Harness-Lab' } })
+    if (!download.ok || !download.body) {
+      return { ok: false, detail: `GitHub answered ${download.status} for ${asset.name}` }
+    }
+    const total = Number(download.headers.get('content-length') ?? asset.size ?? 0) || 0
+
+    const reader = download.body.getReader()
+    const chunks: Buffer[] = []
+    let received = 0
+    let last = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value) continue
+      chunks.push(Buffer.from(value))
+      received += value.byteLength
+      const now = Date.now()
+      if (now - last >= 100) {
+        last = now
+        progress({ name: asset.name, received, total })
+      }
+    }
+    await writeFile(path, Buffer.concat(chunks))
+    progress({ name: asset.name, received, total })
+
+    // An AppImage must be executable before the system can open it.
+    if (asset.name.toLowerCase().endsWith('.appimage')) {
+      await chmod(path, 0o755).catch(() => undefined)
+    }
+    const error = await shell.openPath(path)
+    return {
+      ok: true,
+      name: asset.name,
+      path,
+      bytes: received,
+      ...(error !== '' ? { detail: `the system did not open it: ${error}` } : {})
+    }
+  } catch (err) {
+    return { ok: false, detail: err instanceof Error ? err.message : String(err) }
   }
 })
 

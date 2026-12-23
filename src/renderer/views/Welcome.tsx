@@ -1,9 +1,10 @@
 import React from 'react'
 import type { DesktopId, ExecutorCapability } from '../../shared/types'
 import type { BrainChoice } from '../../product/brain'
-import type { UpdateState } from '../../main/updates'
+import type { UpdateDownload, UpdateProgress, UpdateState } from '../../main/updates'
 import { BrainCard } from '../product/BrainControls'
 import { DesktopPicker, desktopShort } from '../product/DesktopPicker'
+import { UpdateLine } from '../product/UpdateNotice'
 
 interface Props {
   engine: 'mock' | 'openrouter' | 'local'
@@ -24,28 +25,11 @@ interface Props {
   /** Leave the screen without running anything. */
   onSkip: () => void
   update: UpdateState | null
+  download: UpdateDownload | null
+  downloading: boolean
+  progress: UpdateProgress | null
+  onDownload: () => void
   onOpenRelease: () => void
-}
-
-/** The update check, in one line, with a way to the release page when there is one. */
-function updateLine(update: UpdateState, onOpenRelease: () => void): React.ReactElement {
-  if (update.state === 'available') {
-    return (
-      <>
-        A newer build is on the release page (<span className="mono">{update.latest?.slice(0, 7)}</span>) —{' '}
-        <button className="ghost" onClick={onOpenRelease}>
-          open the release page
-        </button>
-      </>
-    )
-  }
-  if (update.state === 'dev') {
-    return <>Built from source — the update check runs on packaged builds.</>
-  }
-  if (update.state === 'unknown') {
-    return <>The update check did not answer: {update.detail ?? 'unknown reason'}.</>
-  }
-  return <>This is the latest build ({update.current.slice(0, 7)}).</>
 }
 
 /**
@@ -73,6 +57,10 @@ export function Welcome({
   onFirstAction,
   onSkip,
   update,
+  download,
+  downloading,
+  progress,
+  onDownload,
   onOpenRelease
 }: Props): React.ReactElement {
   const desktopReady = desktop === 'fixture' || (capability !== null && capability.problems.length === 0)
@@ -144,7 +132,14 @@ export function Welcome({
 
       {update !== null && (
         <p className="muted" style={{ marginBottom: 0 }}>
-          {updateLine(update, onOpenRelease)}
+          <UpdateLine
+            update={update}
+            download={download}
+            downloading={downloading}
+            progress={progress}
+            onDownload={onDownload}
+            onOpenRelease={onOpenRelease}
+          />
         </p>
       )}
     </>

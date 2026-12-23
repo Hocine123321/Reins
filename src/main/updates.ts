@@ -6,10 +6,11 @@
  * built from — the build stamps it in — so "is there an update" is a string
  * comparison: no version numbers to bump, no lockfile to keep in step.
  *
- * This is a check and a hand-off: the release page opens and the installer
- * is downloaded from it. Installing over the running app is the platform
- * installer's job; electron-updater is the upgrade if that should be one
- * click and a restart instead.
+ * This is a check and a hand-off: one click asks the release for its assets,
+ * downloads the installer for this platform and architecture into Downloads,
+ * and opens it with the system when it arrives. Installing over the running
+ * app is still the platform installer's job; electron-updater is the upgrade
+ * if that should be one click and a restart instead.
  */
 export interface UpdateState {
   /** 'dev' is a build without a commit (run from source); 'unknown' is a check that failed. */
@@ -40,4 +41,77 @@ export function updateState(current: string, latest: string | null): UpdateState
     return { state: 'current', current, latest }
   }
   return { state: 'available', current, latest }
+}
+
+/** One downloadable file on a release: its name, its URL on GitHub, and its size when known. */
+export interface ReleaseAsset {
+  name: string
+  url: string
+  size?: number
+}
+
+/** A finished download: where the installer landed and whether the system opened it, or why not. */
+export interface UpdateDownload {
+  ok: boolean
+  /** The installer's file name, when one was chosen and downloaded. */
+  name?: string
+  /** Where the installer was saved — in the Downloads folder. */
+  path?: string
+  /** Bytes received. */
+  bytes?: number
+  /** Why the download failed, or why the system did not open the file. */
+  detail?: string
+}
+
+/** How far a download has got: the installer's name, the bytes received, and the total when known. */
+export interface UpdateProgress {
+  name: string
+  received: number
+  total: number
+}
+
+/** The assets a release lists: the files the release carries, as GitHub's release JSON names them. */
+export function parseReleaseAssets(json: Record<string, unknown>): ReleaseAsset[] {
+  const list = json['assets']
+  if (!Array.isArray(list)) return []
+  const assets: ReleaseAsset[] = []
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const entry = item as Record<string, unknown>
+    const name = typeof entry['name'] === 'string' ? entry['name'] : ''
+    const url = typeof entry['browser_download_url'] === 'string' ? entry['browser_download_url'] : ''
+    const size = typeof entry['size'] === 'number' ? entry['size'] : undefined
+    if (name !== '' && url !== '') assets.push({ name, url, size })
+  }
+  return assets
+}
+
+/**
+ * The installer to download for a platform and architecture: the `.exe` on
+ * Windows, the `.dmg` built for this Mac's architecture on macOS, and the
+ * `.AppImage` on Linux. Null when the release carries none of them.
+ */
+export function pickAsset(assets: ReleaseAsset[], platform: string, arch: string): ReleaseAsset | null {
+  if (platform === 'win32') {
+    return assets.find((asset) => asset.name.toLowerCase().endsWith('.exe')) ?? null
+  }
+  if (platform === 'darwin') {
+    const want = arch === 'arm64' ? 'arm64' : 'x64'
+    return (
+      assets.find((asset) => {
+        const name = asset.name.toLowerCase()
+        return name.endsWith('.dmg') && name.includes(want)
+      }) ?? null
+    )
+  }
+  return assets.find((asset) => asset.name.toLowerCase().endsWith('.appimage')) ?? null
+}
+
+/** A byte count as a short line: "512 B", "431 KB", "45.2 MB", "1.20 GB". */
+export function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value < 0) return '0 B'
+  if (value < 1024) return `${Math.round(value)} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(0)} KB`
+  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`
+  return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`
 }

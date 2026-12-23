@@ -9,7 +9,7 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
-import type { UpdateState } from '../main/updates'
+import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
 
 /**
  * The part of the preload bridge the renderer uses.
@@ -60,6 +60,10 @@ export interface HarnessBridge {
   nativeDesktop: () => Promise<DesktopId>
   /** The update check, against the rolling release's notes. */
   checkUpdate: () => Promise<UpdateState>
+  /** Download the release's installer for this platform and open it with the system. */
+  downloadUpdate: () => Promise<UpdateDownload>
+  /** The bytes arriving while an update downloads. */
+  onUpdateProgress: (callback: (progress: UpdateProgress) => void) => () => void
   /** Open the release page for the installer; any other URL is ignored. */
   openRelease: (url?: string) => Promise<boolean>
   /** Open one of the two macOS privacy panes, where a permission is granted. */

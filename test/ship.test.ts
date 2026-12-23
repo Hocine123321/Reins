@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { nativeDesktop } from '../src/main/desktop'
-import { parseReleaseSha, updateState } from '../src/main/updates'
+import {
+  formatBytes,
+  parseReleaseAssets,
+  parseReleaseSha,
+  pickAsset,
+  updateState
+} from '../src/main/updates'
 
 describe('the first-run desktop', () => {
   it('starts on the desktop this machine has', () => {
@@ -37,5 +43,34 @@ describe('the update check', () => {
     expect(updateState('dev', 'abc1234').state).toBe('dev')
     expect(updateState('abc1234', null).state).toBe('unknown')
     expect(updateState('abc1234', null).detail).toMatch(/names no build/)
+  })
+
+  it('picks the installer asset for each platform and architecture', () => {
+    const assets = parseReleaseAssets({
+      assets: [
+        { name: 'HarnessLab-0.1.0-x86_64.AppImage', browser_download_url: 'https://x/a.AppImage', size: 100 },
+        { name: 'HarnessLab-0.1.0-amd64.deb', browser_download_url: 'https://x/a.deb', size: 90 },
+        { name: 'HarnessLab-0.1.0-x64.exe', browser_download_url: 'https://x/a.exe', size: 80 },
+        { name: 'HarnessLab-0.1.0-arm64.dmg', browser_download_url: 'https://x/a-arm.dmg' },
+        { name: 'HarnessLab-0.1.0-x64.dmg', browser_download_url: 'https://x/a-x64.dmg' },
+        { name: '', browser_download_url: 'https://x/empty' }
+      ]
+    })
+    expect(assets).toHaveLength(5)
+
+    expect(pickAsset(assets, 'win32', 'x64')?.name).toBe('HarnessLab-0.1.0-x64.exe')
+    expect(pickAsset(assets, 'darwin', 'arm64')?.name).toBe('HarnessLab-0.1.0-arm64.dmg')
+    expect(pickAsset(assets, 'darwin', 'x64')?.name).toBe('HarnessLab-0.1.0-x64.dmg')
+    expect(pickAsset(assets, 'linux', 'x64')?.name).toBe('HarnessLab-0.1.0-x86_64.AppImage')
+    expect(pickAsset(assets.slice(0, 2), 'win32', 'x64')).toBeNull()
+    expect(parseReleaseAssets({})).toEqual([])
+  })
+
+  it('shows the bytes that have arrived in a short line', () => {
+    expect(formatBytes(0)).toBe('0 B')
+    expect(formatBytes(512)).toBe('512 B')
+    expect(formatBytes(431 * 1024)).toBe('431 KB')
+    expect(formatBytes(45.2 * 1024 * 1024)).toBe('45.2 MB')
+    expect(formatBytes(2 * 1024 * 1024 * 1024)).toBe('2.00 GB')
   })
 })

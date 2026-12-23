@@ -12,7 +12,7 @@ import { renderReportMarkdown } from '../eval/report'
 import { renderToDataUrl } from './fixture/renderBrowser'
 import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, NO_MODELS } from '../shared/routing'
 import { brainProblem, brainProvider, primaryModels, type BrainChoice } from '../product/brain'
-import type { UpdateState } from '../main/updates'
+import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
 import type { Provider } from '../providers'
 import type {
   DesktopId,
@@ -33,6 +33,7 @@ import { LedgerView } from './views/Ledger'
 import { Telemetry } from './views/Telemetry'
 import { Welcome } from './views/Welcome'
 import { desktopLabel, desktopShort } from './product/DesktopPicker'
+import { UpdateLine } from './product/UpdateNotice'
 
 export type Tab = 'lab' | 'run' | 'results' | 'ledger' | 'telemetry'
 
@@ -58,6 +59,9 @@ export function App(): React.ReactElement {
     }
   })
   const [update, setUpdate] = useState<UpdateState | null>(null)
+  const [download, setDownload] = useState<UpdateDownload | null>(null)
+  const [downloadProgress, setDownloadProgress] = useState<UpdateProgress | null>(null)
+  const [downloading, setDownloading] = useState(false)
   const [capability, setCapability] = useState<ExecutorCapability | null>(null)
   const [planBrain, setPlanBrain] = useState<PlannerChoice>('worker')
   const [subscriptions, setSubscriptions] = useState<SubscriptionInfo[]>([])
@@ -189,6 +193,11 @@ export function App(): React.ReactElement {
     return () => {
       alive = false
     }
+  }, [])
+
+  useEffect(() => {
+    // The bytes arriving while the installer downloads, from the main process.
+    return window.harnessLab.onUpdateProgress((data) => setDownloadProgress(data))
   }, [])
 
   useEffect(() => {
@@ -330,6 +339,21 @@ export function App(): React.ReactElement {
     void window.harnessLab.openRelease()
   }, [])
 
+  /** One click: download the release's installer for this platform and open it. */
+  const downloadUpdate = useCallback(() => {
+    if (downloading) return
+    setDownload(null)
+    setDownloadProgress(null)
+    setDownloading(true)
+    void window.harnessLab
+      .downloadUpdate()
+      .then((result) => setDownload(result))
+      .catch((err) =>
+        setDownload({ ok: false, detail: err instanceof Error ? err.message : String(err) })
+      )
+      .finally(() => setDownloading(false))
+  }, [downloading])
+
   /**
    * Leave the first-run screen. "The first action" runs the first task on
    * the desktop that was chosen; "Skip" just opens the app. The done mark is
@@ -396,12 +420,17 @@ export function App(): React.ReactElement {
                 : 'OpenRouter'}
           <br />
           {desktopLabel(desktop)}
-          {update?.state === 'available' && (
+          {update !== null && (update.state === 'available' || downloading || download !== null) && (
             <>
               <br />
-              <button className="nav-item" onClick={openRelease}>
-                update {update.latest?.slice(0, 7) ?? 'available'}
-              </button>
+              <UpdateLine
+                update={update}
+                download={download}
+                downloading={downloading}
+                progress={downloadProgress}
+                onDownload={downloadUpdate}
+                onOpenRelease={openRelease}
+              />
             </>
           )}
         </div>
@@ -424,6 +453,10 @@ export function App(): React.ReactElement {
             onFirstAction={() => finishOnboarding(true)}
             onSkip={() => finishOnboarding(false)}
             update={update}
+            download={download}
+            downloading={downloading}
+            progress={downloadProgress}
+            onDownload={downloadUpdate}
             onOpenRelease={openRelease}
           />
         ) : (
