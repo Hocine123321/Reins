@@ -1,4 +1,12 @@
-import { app, BrowserWindow, ipcMain, powerMonitor, shell, type WebContents } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Notification,
+  powerMonitor,
+  shell,
+  type WebContents
+} from 'electron'
 import { join } from 'node:path'
 import { renderToDataUrl } from '../renderer/fixture/renderNode'
 import { FixtureExecutor } from './executors/fixture'
@@ -14,6 +22,7 @@ import { createMission, type MissionEvent } from '../product/mission'
 import { runMission } from '../product/run-mission'
 import { listMissions, loadMission, saveMission } from '../product/store'
 import { nativeDesktop } from './desktop'
+import { missionNotice, shouldNotify, type MissionEnd } from './notify'
 import { parseReleaseSha, updateState, type UpdateState } from './updates'
 import type { Command, DesktopId, SubscriptionId } from '../shared/types'
 
@@ -101,6 +110,32 @@ function createMissionWindow(): void {
   } else {
     void missionWindow.loadFile(join(__dirname, '../renderer/mission.html'))
   }
+}
+
+/** Bring the mission window to the front, opening it again if it was closed. */
+function showMissionWindow(): void {
+  if (missionWindow === null || missionWindow.isDestroyed()) createMissionWindow()
+  const shown = missionWindow
+  if (shown === null) return
+  if (shown.isMinimized()) shown.restore()
+  shown.show()
+  shown.focus()
+}
+
+/**
+ * Tell the user a mission ended — the status on the title, the goal on one
+ * line — but only when the mission window is not focused: a focused window
+ * already says it. Clicking the notification brings the mission window to
+ * the front, reopening it if it was closed.
+ */
+function notifyMissionEnd(goal: string, status: MissionEnd): void {
+  const focused =
+    missionWindow !== null && !missionWindow.isDestroyed() && missionWindow.isFocused()
+  if (!shouldNotify(Notification.isSupported(), focused)) return
+  const notice = missionNotice(goal, status)
+  const shown = new Notification({ title: notice.title, body: notice.body })
+  shown.on('click', () => showMissionWindow())
+  shown.show()
 }
 
 /**
@@ -327,8 +362,10 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice)
       })
       await saveMission(done)
       sendMission(sender, { type: 'done', mission: done })
+      notifyMissionEnd(done.goal, done.status)
     } catch (err) {
       sendMission(sender, { type: 'error', message: err instanceof Error ? err.message : String(err) })
+      notifyMissionEnd(mission.goal, 'error')
     } finally {
       missionControl = null
     }

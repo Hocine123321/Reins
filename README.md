@@ -96,6 +96,8 @@ It runs the same loop on this machine's desktop — X11 on Linux, Windows on Win
 
 **The mission window** opens next to the lab window: a goal field, Start, the live screen, the ledger, the steps and the verdict, and the missions on disk in the sidebar. It has the same **Brain** and **Routing** as the Run tab — an OpenRouter key or a local endpoint, an optional fallback, and a model per tier — and a finished mission names the routing it ran with and the providers that answered when a call failed over. Escape stops a running mission and Pause/Resume holds it between steps — nothing is spent while paused.
 
+**When a mission ends while the mission window is not focused**, the app shows a system notification: the status — done, failed, unverified, or error — on the title, and the goal collapsed to one line in the body. Clicking it brings the mission window to the front, reopening it if it was closed. Nothing is shown while the mission window is focused: the window already says it. The limits: macOS asks for notification permission the first time (a denied permission only means no notification), and a desktop with no notification service shows nothing — the mission is still saved and listed in the history either way.
+
 **Two safety rules are asked, not assumed.** A submit or a delete, and a type into a password field, ask before they run: the mission window shows the question with **Confirm** and **Skip it**, and a skipped command is recorded as `not confirmed` and skipped. The rules live in `src/product/safety.ts`.
 
 ## What is measured
