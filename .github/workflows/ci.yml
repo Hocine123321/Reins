@@ -49,7 +49,7 @@ jobs:
         run: pnpm typecheck
 
       - name: Unit tests
-        run: pnpm test
+        run: pnpm exec vitest run --reporter=json --outputFile=vitest-results.json
 
       - name: Score the suite, headless
         run: pnpm score
@@ -79,6 +79,36 @@ jobs:
             dist/report.json
             dist/digest.txt
           if-no-files-found: warn
+
+      # The default reporter's failure blocks can outgrow a log view; print one
+      # short line per failing test instead.
+      - name: Failing tests, in brief
+        if: failure()
+        run: |
+          if [ ! -f vitest-results.json ]; then echo "no vitest-results.json"; exit 0; fi
+          node - <<'NODE'
+          const fs = require('fs')
+          const path = require('path')
+          const r = JSON.parse(fs.readFileSync('vitest-results.json', 'utf8'))
+          const clean = (s) => String(s).replace(/\u001b\[[0-9;]*m/g, '')
+          const tidy = (lines) => lines.map((l) => l.trim()).filter((l) => l && !l.startsWith('at ') && !l.startsWith('❯'))
+          const rows = []
+          for (const f of r.testResults || []) {
+            const rel = path.relative(process.cwd(), f.name)
+            const asserts = f.assertionResults || []
+            if (f.status === 'failed' && asserts.length === 0) {
+              const msg = tidy(clean(f.message || '').split('\n')).slice(0, 2).join(' | ')
+              rows.push('FILE ' + rel + ' :: ' + msg.slice(0, 280))
+            }
+            for (const a of asserts) {
+              if (a.status !== 'failed') continue
+              const lines = tidy(clean((a.failureMessages || []).join('\n')).split('\n'))
+              rows.push('FAIL ' + rel + ' :: ' + a.title + ' :: ' + lines.slice(0, 2).join(' | ').slice(0, 280))
+            }
+          }
+          console.log('FAILED COUNT: ' + rows.length)
+          console.log(rows.join('\n'))
+          NODE
 
   smoke:
     name: Electron launches

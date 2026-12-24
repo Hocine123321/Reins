@@ -44,7 +44,9 @@ class FakeX11Executor implements Executor {
   async screenshot(): Promise<Screenshot> {
     this.frame += 1
     return {
-      dataUrl: 'data:image/png;base64,',
+      // A real desktop's frames differ between captures; the runtime retries a
+      // step whose frame did not change, so the fake must change too.
+      dataUrl: `data:image/png;base64,${this.frame}`,
       width: 1280,
       height: 800,
       frameId: this.frame,
@@ -88,8 +90,8 @@ describe('a run on a real desktop', () => {
       models,
       mode: 'harness',
       maxSteps: 4,
-      // The fake frame never changes; without a 0 wait the change gate would
-      // poll it until its bound on the second step.
+      // The fake frame changes each capture, so neither the change gate nor the
+      // unchanged-screen retry holds the second step.
       changeGate: { waitMs: 0 },
       onShot: (shot) => frames.push(shot.frameId)
     })
@@ -100,7 +102,7 @@ describe('a run on a real desktop', () => {
     expect(result.steps[0]?.commands).toEqual(['click 640 400'])
     expect(result.steps[0]?.results[0]?.ok).toBe(true)
     expect(result.steps[0]?.frameId).toBe(1)
-    expect(frames).toEqual([1, 2])
+    expect(frames).toEqual([1, 2, 3])
     expect(executor.acted).toEqual(['click', 'done'])
   }, 30_000)
 

@@ -89,7 +89,7 @@ describe('the Wayland executor', () => {
       const input = capability.checks.find((c) => c.label.startsWith('Input'))
       expect(input?.ok).toBe(true)
       expect(input?.detail).toMatch(/XWayland/)
-      expect(input?.detail).toMatch(/X11 windows only/)
+      expect(input?.detail).toMatch(/XWayland windows only/)
     } finally {
       if (savedPath === undefined) delete process.env.PATH
       else process.env.PATH = savedPath
