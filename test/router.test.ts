@@ -84,7 +84,7 @@ describe('the capability router', () => {
       { provider: 'local', model: LOCAL.worker, tier: 'worker' },
       { provider: 'broken', model: SONNET.verifier, tier: 'verifier' },
       { provider: 'local', model: LOCAL.verifier, tier: 'verifier' },
-      { provider: 'broken', model: LOCAL.decider, tier: 'decider' },
+      { provider: 'broken', model: SONNET.decider, tier: 'decider' },
       { provider: 'local', model: LOCAL.decider, tier: 'decider' }
     ])
     expect(router.answeredBy()).toEqual(['Local'])
@@ -208,8 +208,15 @@ describe('the capability router', () => {
     const ledger = latest as unknown as Ledger
     expect(ledger.items.map((i) => i.id)).toEqual(['B2', 'B3', 'B4', 'B5'])
     expect(ledger.items.every((i) => i.status === 'done')).toBe(true)
-    // All nine worker steps ran after the key was revoked.
-    expect(result.steps.filter((s) => !s.retried)).toHaveLength(9)
+    // All nine worker commands ran after the key was revoked. The first press
+    // targets the already-selected cell, so the unchanged-screen retry folds
+    // the next script line into that step.
+    expect(result.steps.filter((s) => !s.retried)).toHaveLength(7)
+    expect(
+      result.steps
+        .filter((s) => s.prefixHash !== 'repair')
+        .flatMap((s) => s.commands)
+    ).toHaveLength(9)
     // The verifier could not run on the scripted local route: the run says so.
     expect(result.verifierRejected).toBe(true)
   }, 60_000)

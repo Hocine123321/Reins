@@ -176,7 +176,11 @@ describe('the local endpoint', () => {
     expect(result.passed).toBe(true)
     expect(result.verifierRejected).toBe(false)
     expect(result.verdict?.pass).toBe(true)
-    expect(result.steps).toHaveLength(script.length)
+    // The first press targets the already-selected cell, so the unchanged-screen
+    // retry folds the following type into the same step.
+    expect(result.steps).toHaveLength(script.length - 1)
+    expect(result.steps[0]?.retried).toBe(true)
+    expect(result.steps.flatMap((s) => s.commands)).toHaveLength(script.length)
     const ledger = latest as unknown as Ledger
     expect(ledger.items.map((i) => i.id)).toEqual(['B2', 'B3', 'B4', 'B5'])
     expect(ledger.items.every((i) => i.status === 'done')).toBe(true)

@@ -159,7 +159,7 @@ function verdictEvidence(status: MissionStatus, verdict: Verdict | undefined): s
   const checks = verdict?.checks ?? []
   if (checks.length > 0) {
     return checks
-      .map((check) => `${check.passed ? 'pass' : 'FAIL'} ${check.criterion}: ${check.evidence}`)
+      .map((check) => `${check.passed ? 'PASS' : 'FAIL'} ${check.criterion}: ${check.evidence}`)
       .join('; ')
   }
   if (status === 'unverified') return 'No verifier ran — the mission is unverified, not passed.'

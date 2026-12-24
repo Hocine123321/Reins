@@ -318,6 +318,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     const prompt = renderPrompt(bands)
 
     const stream = new LineStream()
+    let streamedChars = 0
     const executed: ActResult[] = []
     const commands: string[] = []
     let firstActionAt = 0
@@ -426,10 +427,16 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       ...(prompt.image ? { image: prompt.image } : {}),
       maxTokens: 320,
       onDelta: (delta) => {
+        streamedChars += delta.length
         for (const cmd of stream.push(delta)) enqueue(cmd)
       }
     })
 
+    // A provider that answered without streaming is still a reply: feed its
+    // whole text through the same line stream, or the commands are lost.
+    if (streamedChars === 0 && result.text.trim() !== '') {
+      for (const cmd of stream.push(result.text)) enqueue(cmd)
+    }
     // Anything completed with the stream's last bytes, plus a trailing command
     // that arrived without a newline.
     for (const cmd of [...stream.drain(), ...stream.flush()]) enqueue(cmd)
@@ -464,6 +471,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
         )
         const retryPrompt = renderPrompt(retryBands)
         const retryStream = new LineStream()
+        let retryStreamedChars = 0
         let retryChain: Promise<void> = Promise.resolve()
         const enqueueRetry = (cmd: Command): void => {
           retryChain = retryChain.then(() => execute(cmd)).catch(() => undefined)
@@ -475,9 +483,13 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
           ...(retryPrompt.image ? { image: retryPrompt.image } : {}),
           maxTokens: 320,
           onDelta: (delta) => {
+            retryStreamedChars += delta.length
             for (const cmd of retryStream.push(delta)) enqueueRetry(cmd)
           }
         })
+        if (retryStreamedChars === 0 && retryResult.text.trim() !== '') {
+          for (const cmd of retryStream.push(retryResult.text)) enqueueRetry(cmd)
+        }
         for (const cmd of [...retryStream.drain(), ...retryStream.flush()]) enqueueRetry(cmd)
         await retryChain
         stepUsage = addUsage(stepUsage, retryResult.usage)

@@ -79,7 +79,8 @@ class FakeX11Executor implements Executor {
 describe('a run on a real desktop', () => {
   it('records the same step telemetry as the fixture', async () => {
     const executor = new FakeX11Executor()
-    const provider = new MockProvider(() => ['click 640 400', 'done "clicked the button"'], 1)
+    const script = ['click 640 400', 'done "clicked the button"']
+    const provider = new MockProvider(() => script, 1)
     const task = TASKS.find((t) => t.id === 'T01')!
     const frames: number[] = []
 

@@ -71,6 +71,15 @@ function percentile(values: number[], p: number): number {
   return sorted[index] ?? 0
 }
 
+/** The middle value; the mean of the two middle values for an even count. */
+function median(values: number[]): number {
+  if (values.length === 0) return 0
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  if (sorted.length % 2 === 1) return sorted[mid] ?? 0
+  return ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
+}
+
 /** The numbers OpenAI put beside completion: task time, step latency, cost per hour. */
 export function summariseBenchmark(rows: BenchmarkRow[]): BenchmarkSummary {
   const total = rows.length
@@ -83,7 +92,7 @@ export function summariseBenchmark(rows: BenchmarkRow[]): BenchmarkSummary {
     total,
     passed,
     rate: total === 0 ? 0 : passed / total,
-    medianDurationMs: percentile(durations, 50),
+    medianDurationMs: median(durations),
     p50LatencyMs: percentile(latencies, 50),
     p95LatencyMs: percentile(latencies, 95),
     totalCost,

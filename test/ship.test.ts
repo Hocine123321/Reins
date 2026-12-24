@@ -42,7 +42,7 @@ describe('the update check', () => {
     })
     expect(updateState('dev', 'abc1234').state).toBe('dev')
     expect(updateState('abc1234', null).state).toBe('unknown')
-    expect(updateState('abc1234', null).detail).toMatch(/names no build/)
+    expect(updateState('abc1234', null).detail).toMatch(/name no build/)
   })
 
   it('picks the installer asset for each platform and architecture', () => {
