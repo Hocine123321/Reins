@@ -205,8 +205,9 @@ describe('the capability router', () => {
     expect(result.passed).toBe(true)
     expect(result.answeredBy).toEqual(['OpenRouter', 'Local (localhost:11434)'])
     // The planner's items survived the failover, with the actions marked done.
-    expect(latest?.items.map((i) => i.id)).toEqual(['B2', 'B3', 'B4', 'B5'])
-    expect(latest?.items.every((i) => i.status === 'done')).toBe(true)
+    const ledger = latest as unknown as Ledger
+    expect(ledger.items.map((i) => i.id)).toEqual(['B2', 'B3', 'B4', 'B5'])
+    expect(ledger.items.every((i) => i.status === 'done')).toBe(true)
     // All nine worker steps ran after the key was revoked.
     expect(result.steps.filter((s) => !s.retried)).toHaveLength(9)
     // The verifier could not run on the scripted local route: the run says so.

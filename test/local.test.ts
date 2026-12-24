@@ -177,8 +177,9 @@ describe('the local endpoint', () => {
     expect(result.verifierRejected).toBe(false)
     expect(result.verdict?.pass).toBe(true)
     expect(result.steps).toHaveLength(script.length)
-    expect(latest?.items.map((i) => i.id)).toEqual(['B2', 'B3', 'B4', 'B5'])
-    expect(latest?.items.every((i) => i.status === 'done')).toBe(true)
+    const ledger = latest as unknown as Ledger
+    expect(ledger.items.map((i) => i.id)).toEqual(['B2', 'B3', 'B4', 'B5'])
+    expect(ledger.items.every((i) => i.status === 'done')).toBe(true)
     expect(cursor).toBe(script.length)
     expect(urls.length).toBeGreaterThan(0)
     expect(urls.every((u) => u.startsWith(`${BASE}/`))).toBe(true)
