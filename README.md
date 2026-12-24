@@ -108,6 +108,10 @@ It runs the same loop on this machine's desktop — X11 on Linux, Windows on Win
 
 **A comparable benchmark: the OSWorld adapter.** `pnpm osworld <tasks.json>` reads OSWorld task JSON (one task or an array), runs each task's instruction through the mission loop on this machine's desktop, scores it with OSWorld's own evaluator when `REINS_OSWORLD_EVALUATE` names the command to run (exit 0 is a pass; otherwise the mission verifier stands in), and prints a report with completion, median task time, p50/p95 step latency and cost per interactive hour — the numbers OpenAI reported, beside the fixture's deterministic `pnpm score`. `REINS_OSWORLD_TASK`, `REINS_OSWORLD_LIMIT` and `REINS_OSWORLD_REPORT` narrow the run and save the report.
 
+**The real-world tests are the one real end-to-end test of the app.** In the lab window's **Real tests** tab you can run any test or **Run all tests** against a real brain (OpenRouter or a local endpoint — the mock brain cannot drive the pad) and this machine's real desktop. Each test opens the **Reins test pad** window on the desktop, resets its state, and runs a short goal through the same mission loop a user's mission gets — planner, prompts, streaming commands, change gate, retry, safety review, verifier — and then reads the pad's own state back from the page to decide pass or fail; the model's claim is never the verdict. There are eight: click a button, type an exact string, type and press Enter, turn on a switch, pick an option, wait for a delayed Finish button (the change gate), fill and submit a form (which also exercises the review pause), and a Guide-mode test that must point and circle without clicking or typing. Each result shows the deterministic evidence, step count, task time, cost and the verifier's verdict; the run is logged and can be stopped. The tests click and type only inside the test pad window, and the safety review is auto-accepted so the run does not wait for a click.
+
+**The logs tell you what is actually happening.** Every mission, planner result, step (commands, results, latency, tokens, gate skips, retries), verification verdict, repair round, command failure, model route and failover, helper process start/stop/timeout, mission lifecycle event, update check, error and real-world test line is written to the shared logger. The mission window shows a live log panel at the bottom; the lab window's **Logs** tab shows the full live tail with level and text filters and a button to open the log folder. Each line is also appended to a plain-text daily file, `~/.reins/logs/reins-YYYY-MM-DD.log` (or `REINS_LOG_DIR`), one line per event; API keys, tokens, passwords and authorization headers are masked before they reach the ring, the screen or the file.
+
 ## What is measured
 
 | Metric | Why it matters |
@@ -189,6 +193,8 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 
 **Nothing in this Skydive-parity pass has been compiled or run from the workspace it was written in.** There is no shell, no Electron and no real desktop there: the typecheck, unit tests, launch check and installers run in CI, and the numbers — p50/p95, task time, cost per interactive hour, OSWorld completion — are targets until a real desktop and a real model produce them. The two things this pass deliberately does not have: the system-wide stop shortcut and the per-run budget field in the app (both are still pending roadmap items), and teach-once macros.
 
+**The real-world tests need a real brain and a real desktop, and have not been run from here.** They cost real tokens on the chosen model, the test pad window appears on the desktop the app drives, and a pass depends on the model actually operating the pad — the check is deterministic, the agent is not. The verifier is still asked after the run (except in Guide mode) and its verdict is shown beside the deterministic result, but the pad's state decides pass/fail. The safety review pause is auto-accepted so the run is not blocked. The logs can contain goals, command strings, command notes and verifier evidence (never an API key); the file grows until you delete it, one file per day under `~/.reins/logs`.
+
 **The Windows executor captures with GDI, not `Windows.Graphics.Capture`, and has not been run on a Windows desktop from here.** `Windows.Graphics.Capture` has no route from a stock PowerShell without WinRT and D3D11 interop in a compiled helper, so the executor takes the frame through GDI's `CopyFromScreen` (made per-monitor DPI aware first, so the frame, the screen bounds and `SendInput` share physical pixels) and the capability report says GDI — `Windows.Graphics.Capture` is the upgrade if GDI returns black frames on hardware-accelerated content. **The helper process is long-lived now**, answering JSON lines for probe, capture, input, idle and elements; the C# helper is compiled once and cached by source hash. UI Automation is read from the desktop's top-level windows (capped at 70 named, on-screen controls) and the element tree is a convenience, not a guarantee: an app that exposes nothing to UIA still works from pixels. Input reaches the signed-in session's desktop only — a UAC prompt or an elevated window ignores `SendInput` — and the frame spans the whole virtual screen, every monitor, with its origin at the virtual screen's top-left corner, which is where the model's coordinates are measured from. The platform, session, PowerShell, capture, input, idle and element checks are unit-tested through a fake PowerShell daemon; the real Win32 calls (`SendInput`, `CopyFromScreen`, the DPI context, UIA) are what the first run on Windows proves.
 
 **The installers are unsigned, and the update check does not install anything.** CI builds the Windows and macOS packages on their own runners and attaches them to the rolling release, but no certificate is in the repository yet — SmartScreen and Gatekeeper will warn, and the README says so rather than calling the builds signed. The update check compares commit stamps, and **download and open** saves the installer into Downloads and hands it to the system; the installer still does the replacing over the running app — the app never installs or overwrites itself. The first-run screen's "Run the first task" is a lab run: it runs T01 in both modes — the naive baseline first — on the desktop you chose, and a lab run has no confirmation prompt (that rule is the mission window's). On the fixture nothing on this machine is touched; on a real desktop the agent will click and type on it. "Onboarded" is the only thing stored on disk (`localStorage`); the key stays in memory. None of this has been run on a fresh machine from here — that is what the exit criterion measures.
@@ -201,6 +207,8 @@ src/renderer/fixture/   the desktop, its painter, and the two renderers
 src/main/executors/     fixture, Linux X11, Windows and macOS desktops; element mapping
 src/main/helper.ts      the long-lived JSON-lines desktop helper (PowerShell / JXA)
 src/main/overlay.ts     the transparent, click-through annotation overlay
+src/main/testpad.ts     the Reins test pad window the real-world tests operate on
+src/main/log.ts         the daily log file sink (~/.reins/logs)
 src/main/windows/       the PowerShell helper daemon: probe, capture, input, idle, UIA elements
 src/main/macos/         the JXA helper daemon: probe, mouse, chords, idle, AX elements
 src/main/input.ts       the chords and input calls the two desktop executors share
@@ -209,12 +217,14 @@ src/main/updates.ts     the update check against the rolling release's commit
 src/main/wayland/       the xdg-desktop-portal screen cast and its executor
 src/agent/         runtime (harness), baseline, verifier
 src/providers/     local (OpenAI-compatible), mock, OpenRouter, capability router
-src/product/       mission, brain (the routes per tier), brain-env, safety, store, osworld
+src/product/       mission, brain (the routes per tier), brain-env, safety, store, osworld, real-tests
+src/shared/log.ts  the shared logger: ring buffer, secrets masked, file + window sinks
 src/tasks/         the twenty tasks and their predicates
 src/eval/          runner and report
-src/renderer/views/     Welcome (first run), Lab, Run, Results, Ledger, Telemetry
-src/renderer/product/   the mission window, the Brain/Routing and Desktop cards
+src/renderer/views/     Welcome (first run), Lab, Run, Results, Ledger, Telemetry, RealTests, Logs
+src/renderer/product/   the mission window, the Brain/Routing and Desktop cards, LogView
 src/renderer/overlay.tsx the overlay canvas (SVG annotations over a transparent window)
+src/renderer/selftest.tsx the Reins test pad page (deterministic target for the real-world tests)
 scripts/score.ts   headless scorer, used by CI
 scripts/mission.ts the mission console
 scripts/osworld.ts the OSWorld 2.1 benchmark adapter

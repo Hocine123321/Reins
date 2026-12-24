@@ -26,6 +26,10 @@ import { listMissions, loadMission, saveMission } from '../product/store'
 import { nativeDesktop } from './desktop'
 import { missionNotice, shouldNotify, type MissionEnd } from './notify'
 import { Overlay } from './overlay'
+import { REAL_TESTS, realTestInfos, runRealTests, type RealTestEvent } from '../product/real-tests'
+import { log, recentLogs, subscribeLogs } from '../shared/log'
+import { installFileLog, logDir, logFileFor } from './log'
+import { TestPad } from './testpad'
 import {
   parseReleaseAssets,
   parseReleaseSha,
@@ -51,6 +55,28 @@ const RELEASE_PAGE = 'https://github.com/Hocine123321/reins/releases/tag/latest'
 const RELEASE_API = 'https://api.github.com/repos/Hocine123321/reins/releases/tags/latest'
 
 const isSmokeTest = process.argv.includes('--smoke')
+
+// Every log line goes to the daily file under ~/.reins/logs and is pushed to
+// every open window as it happens.
+installFileLog()
+subscribeLogs((entry) => {
+  try {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('logs:entry', entry)
+    }
+  } catch {
+    // No windows yet (before app ready).
+  }
+})
+process.on('uncaughtException', (err) => {
+  log('error', 'process', 'uncaught exception', { message: err.message, stack: err.stack ?? '' })
+})
+process.on('unhandledRejection', (reason) => {
+  log('error', 'process', 'unhandled rejection', {
+    message: reason instanceof Error ? reason.message : String(reason),
+    stack: reason instanceof Error ? reason.stack ?? '' : ''
+  })
+})
 
 let window: BrowserWindow | null = null
 const x11 = new LinuxX11Executor()
@@ -89,6 +115,7 @@ function createWindow(): void {
   } else {
     void window.loadFile(join(__dirname, '../renderer/index.html'))
   }
+  log('info', 'window', 'main window created')
 }
 
 let missionWindow: BrowserWindow | null = null
@@ -121,6 +148,7 @@ function createMissionWindow(): void {
   } else {
     void missionWindow.loadFile(join(__dirname, '../renderer/mission.html'))
   }
+  log('info', 'window', 'mission window created')
 }
 
 /** Bring the mission window to the front, opening it again if it was closed. */
@@ -251,12 +279,28 @@ ipcMain.handle('key:set', async (_event, value: string) => {
   // Held in memory only: this is a local measurement tool, not a product, and a
   // key that never touches disk cannot be recovered from disk.
   process.env['REINS_OPENROUTER_KEY'] = value
+  log('info', 'key', value.trim() === '' ? 'openrouter key cleared' : 'openrouter key set (memory only)')
   return true
 })
 
 ipcMain.handle('key:present', async () => (process.env['REINS_OPENROUTER_KEY'] ?? '') !== '')
 
 ipcMain.handle('app:version', async () => app.getVersion())
+
+// ---- logs ----
+
+ipcMain.handle('logs:recent', async (_event, limit?: number) => recentLogs(limit ?? 500))
+
+ipcMain.handle('logs:path', async () => logFileFor(Date.now()))
+
+ipcMain.handle('logs:open', async () => {
+  const err = await shell.openPath(logDir())
+  if (err !== '') {
+    log('warn', 'logs', 'could not open the log folder', { error: err })
+    return false
+  }
+  return true
+})
 
 // The desktop this machine has — what the first-run screen starts on.
 ipcMain.handle('desktop:native', async (): Promise<DesktopId> => nativeDesktop())
@@ -272,6 +316,7 @@ ipcMain.handle('updates:check', async (): Promise<UpdateState> => {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Reins' }
     })
     if (!res.ok) {
+      log('warn', 'updates', 'check failed', { status: res.status })
       return { state: 'unknown', current, detail: `GitHub answered ${res.status}` }
     }
     const json = (await res.json()) as Record<string, unknown>
@@ -279,9 +324,12 @@ ipcMain.handle('updates:check', async (): Promise<UpdateState> => {
     const url = typeof json['html_url'] === 'string' ? json['html_url'] : RELEASE_PAGE
     const latest = parseReleaseSha(body)
     const next = updateState(current, latest)
+    log('info', 'updates', 'check', { state: next.state, current, latest: latest ?? null })
     return { ...next, ...(next.state === 'current' || next.state === 'available' ? { url } : {}) }
   } catch (err) {
-    return { state: 'unknown', current, detail: err instanceof Error ? err.message : String(err) }
+    const detail = err instanceof Error ? err.message : String(err)
+    log('warn', 'updates', 'check failed', { error: detail })
+    return { state: 'unknown', current, detail }
   }
 })
 
@@ -306,8 +354,14 @@ ipcMain.handle('updates:download', async (event): Promise<UpdateDownload> => {
     }
 
     const path = join(app.getPath('downloads'), asset.name)
+    log('info', 'updates', 'download started', {
+      name: asset.name,
+      platform: process.platform,
+      arch: process.arch
+    })
     const download = await fetch(asset.url, { headers: { 'User-Agent': 'Reins' } })
     if (!download.ok || !download.body) {
+      log('warn', 'updates', 'download failed', { name: asset.name, status: download.status })
       return { ok: false, detail: `GitHub answered ${download.status} for ${asset.name}` }
     }
     const total = Number(download.headers.get('content-length') ?? asset.size ?? 0) || 0
@@ -336,6 +390,7 @@ ipcMain.handle('updates:download', async (event): Promise<UpdateDownload> => {
       await chmod(path, 0o755).catch(() => undefined)
     }
     const error = await shell.openPath(path)
+    log('info', 'updates', 'download finished', { name: asset.name, bytes: received, opened: error === '' })
     return {
       ok: true,
       name: asset.name,
@@ -344,7 +399,9 @@ ipcMain.handle('updates:download', async (event): Promise<UpdateDownload> => {
       ...(error !== '' ? { detail: `the system did not open it: ${error}` } : {})
     }
   } catch (err) {
-    return { ok: false, detail: err instanceof Error ? err.message : String(err) }
+    const detail = err instanceof Error ? err.message : String(err)
+    log('error', 'updates', 'download crashed', { error: detail })
+    return { ok: false, detail }
   }
 })
 
@@ -372,7 +429,9 @@ ipcMain.handle('shell:privacy', async (_event, kind: string) => {
 
 let missionControl: { stop: boolean; paused: boolean } | null = null
 let pendingConfirm: ((ok: boolean) => void) | null = null
+let realTestControl: { stop: boolean } | null = null
 const overlay = new Overlay()
+const testPad = new TestPad()
 
 function sendMission(webContents: WebContents, event: MissionEvent): void {
   if (!webContents.isDestroyed()) webContents.send('mission:event', event)
@@ -394,6 +453,7 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice,
   const text = goal.trim()
   if (text === '') throw new Error('A mission needs a goal.')
   if (missionControl) throw new Error('A mission is already running.')
+  if (realTestControl) throw new Error('The real-world tests are running — stop them before starting a mission.')
 
   // A plain-language reason before anything is captured: a missing key, an
   // endpoint that is not loopback and not https, or a tier with no model.
@@ -404,6 +464,11 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice,
   const executor = nativeExecutor()
   const capability = await executor.capability()
   if (capability.kind === 'unavailable') {
+    log('warn', 'mission', 'refused — desktop not ready', {
+      executor: executor.label,
+      problems: capability.problems
+    })
+    executor.stop?.()
     throw new Error(
       `The desktop is not ready (${executor.label}): ${capability.problems.join(' ') || 'unknown reason'}`
     )
@@ -417,6 +482,13 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice,
   const guideMode = guide === true
   const frameSize = { width: 0, height: 0 }
   overlay.clear()
+  log('info', 'mission', 'requested', {
+    id: mission.id,
+    goal: text.slice(0, 240),
+    guide: guideMode,
+    engine: choice.engine,
+    executor: executor.label
+  })
 
   void (async () => {
     try {
@@ -465,10 +537,17 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice,
         onLedger: (ledger) => sendMission(sender, { type: 'ledger', ledger })
       })
       await saveMission(done)
+      log('info', 'mission', 'saved', { id: done.id, status: done.status })
       sendMission(sender, { type: 'done', mission: done })
       notifyMissionEnd(done.goal, done.status)
     } catch (err) {
-      sendMission(sender, { type: 'error', message: err instanceof Error ? err.message : String(err) })
+      const message = err instanceof Error ? err.message : String(err)
+      log('error', 'mission', 'error', {
+        id: mission.id,
+        message,
+        stack: err instanceof Error ? err.stack ?? '' : ''
+      })
+      sendMission(sender, { type: 'error', message })
       notifyMissionEnd(mission.goal, 'error')
     } finally {
       missionControl = null
@@ -486,6 +565,7 @@ ipcMain.handle('mission:start', async (event, goal: string, choice: BrainChoice,
 
 ipcMain.handle('mission:stop', async () => {
   if (missionControl) missionControl.stop = true
+  log('info', 'mission', 'stop requested', { running: missionControl !== null })
   // A stop also declines a review card that is still waiting, and clears the overlay.
   if (pendingConfirm) {
     const resolve = pendingConfirm
@@ -499,17 +579,125 @@ ipcMain.handle('mission:stop', async () => {
 ipcMain.handle('mission:pause', async () => {
   if (!missionControl) return false
   missionControl.paused = !missionControl.paused
+  log('info', 'mission', missionControl.paused ? 'paused' : 'resumed')
   return missionControl.paused
 })
 
 ipcMain.handle('mission:confirm', async (_event, ok: boolean) => {
+  log('info', 'mission', 'review answered', { confirmed: ok })
   const resolve = pendingConfirm
   pendingConfirm = null
   if (resolve) resolve(ok)
   return true
 })
 
+// ---- the built-in real-world tests ----
+
+ipcMain.handle('realtests:list', async () => realTestInfos())
+
+ipcMain.handle('realtests:capability', async () => {
+  const executor = nativeExecutor()
+  try {
+    return await executor.capability()
+  } finally {
+    executor.stop?.()
+  }
+})
+
+ipcMain.handle('realtests:start', async (event, choice: BrainChoice, ids?: string[]) => {
+  if (realTestControl !== null) throw new Error('The real-world tests are already running.')
+  if (missionControl !== null) {
+    throw new Error('A mission is running — stop it before starting the real-world tests.')
+  }
+  const problem = brainProblem(choice)
+  if (problem !== null) throw new Error(problem)
+
+  const executor = nativeExecutor()
+  const capability = await executor.capability()
+  if (capability.kind === 'unavailable') {
+    executor.stop?.()
+    log('warn', 'realtests', 'refused — desktop not ready', {
+      executor: executor.label,
+      problems: capability.problems
+    })
+    throw new Error(
+      `The desktop is not ready (${executor.label}): ${capability.problems.join(' ') || 'unknown reason'}`
+    )
+  }
+
+  const wanted = ids !== undefined && ids.length > 0 ? new Set(ids) : null
+  const selected = REAL_TESTS.filter((test) => wanted === null || wanted.has(test.id))
+  if (selected.length === 0) {
+    executor.stop?.()
+    throw new Error('No real-world test matches the selected ids.')
+  }
+
+  const control = { stop: false }
+  realTestControl = control
+  const sender = event.sender
+  const selectedIds = selected.map((test) => test.id)
+  const send = (payload: RealTestEvent): void => {
+    if (!sender.isDestroyed()) sender.send('realtests:event', payload)
+  }
+  log('info', 'realtests', 'requested', {
+    tests: selectedIds,
+    engine: choice.engine,
+    executor: executor.label
+  })
+
+  void (async () => {
+    overlay.clear()
+    try {
+      const models = primaryModels(choice)
+      await runRealTests({
+        choice,
+        models,
+        provider: brainProvider(choice),
+        executor,
+        pad: testPad,
+        ids: selectedIds,
+        shouldStop: () => control.stop,
+        confirm: async (question) => {
+          log('info', 'realtests', 'review pause', { question })
+          return true
+        },
+        onAnnotate: (cmd, width, height) => overlay.annotate(cmd, width, height),
+        onOverlayClear: () => overlay.clear(),
+        onEvent: send
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      log('error', 'realtests', 'run failed', {
+        message,
+        stack: err instanceof Error ? err.stack ?? '' : ''
+      })
+      send({ type: 'error', message })
+    } finally {
+      realTestControl = null
+      executor.stop?.()
+      testPad.release()
+      overlay.clear()
+    }
+  })()
+
+  return { started: true, tests: selectedIds }
+})
+
+ipcMain.handle('realtests:stop', async () => {
+  if (realTestControl) realTestControl.stop = true
+  log('info', 'realtests', 'stop requested', { running: realTestControl !== null })
+  overlay.clear()
+  return realTestControl !== null
+})
+
 app.whenReady().then(() => {
+  log('info', 'app', 'ready', {
+    version: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+    build: buildSha(),
+    logFile: logFileFor(Date.now())
+  })
   createWindow()
   if (!isSmokeTest) createMissionWindow()
 
@@ -536,6 +724,8 @@ app.whenReady().then(() => {
 })
 
 app.on('before-quit', () => {
+  log('info', 'app', 'quitting')
+  testPad.close()
   overlay.close()
   windows.stop()
   macos.stop()

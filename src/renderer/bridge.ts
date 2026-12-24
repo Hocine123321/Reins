@@ -10,6 +10,8 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
+import type { RealTestEvent, RealTestInfo, RealTestStart } from '../product/real-tests'
+import type { LogEntry } from '../shared/log'
 import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
 
 /**
@@ -59,6 +61,24 @@ export interface ReinsBridge {
   onMissionEvent: (callback: (event: MissionEvent) => void) => () => void
   /** The overlay's annotations while a Guide mission draws them. */
   onOverlayState: (callback: (state: OverlayState) => void) => () => void
+  /** The newest log entries already recorded. */
+  logsRecent: (limit?: number) => Promise<LogEntry[]>
+  /** Where today's log file lives on disk. */
+  logsPath: () => Promise<string>
+  /** Open the log folder with the system. */
+  openLogsFolder: () => Promise<boolean>
+  /** Live log entries as they happen. */
+  onLog: (callback: (entry: LogEntry) => void) => () => void
+  /** The built-in real-world tests. */
+  realTestsList: () => Promise<RealTestInfo[]>
+  /** This machine's real desktop capability report. */
+  realTestsCapability: () => Promise<ExecutorCapability>
+  /** Start the real-world tests (all of them, or only the ids given). */
+  realTestsStart: (choice: BrainChoice, ids?: string[]) => Promise<RealTestStart>
+  /** Stop the running real-world test run. */
+  realTestsStop: () => Promise<boolean>
+  /** Live real-world test events: start, progress, result, finished, error. */
+  onRealTestEvent: (callback: (event: RealTestEvent) => void) => () => void
   /** The desktop this machine has — where the first-run screen starts. */
   nativeDesktop: () => Promise<DesktopId>
   /** The update check, against the rolling release's notes. */

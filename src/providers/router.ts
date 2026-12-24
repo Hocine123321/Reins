@@ -1,5 +1,6 @@
 import type { Models, Tier } from '../shared/routing'
 import type { CompleteOptions, CompleteResult, Provider } from './index'
+import { log } from '../shared/log'
 
 /**
  * What one provider can do: the model it runs for each tier, and whether its
@@ -57,12 +58,16 @@ export class CapabilityRouter implements Provider {
     // The route carries its own model for the tier: an OpenRouter id sent to
     // a local endpoint that has never heard of it is a 404, not a failover.
     const routes = this.routesFor(opts.tier, opts.image !== undefined)
-    return this.tryEach(routes, (route) => route.provider.complete(route.models[opts.tier], opts))
+    return this.tryEach(routes, { tier: opts.tier, hasImage: opts.image !== undefined }, (route) =>
+      route.provider.complete(route.models[opts.tier], opts)
+    )
   }
 
   async decide(_model: string, question: string, options: string[]): Promise<string> {
     const routes = this.routesFor('decider', false)
-    return this.tryEach(routes, (route) => route.provider.decide(route.models.decider, question, options))
+    return this.tryEach(routes, { tier: 'decider', hasImage: false }, (route) =>
+      route.provider.decide(route.models.decider, question, options)
+    )
   }
 
   /**
@@ -110,15 +115,37 @@ export class CapabilityRouter implements Provider {
     return reading
   }
 
-  private async tryEach<T>(routes: Route[], call: (route: Route) => Promise<T>): Promise<T> {
+  private async tryEach<T>(
+    routes: Route[],
+    job: { tier: Tier; hasImage: boolean },
+    call: (route: Route) => Promise<T>
+  ): Promise<T> {
     let lastError: unknown = null
-    for (const route of routes) {
+    for (let i = 0; i < routes.length; i += 1) {
+      const route = routes[i]
+      if (route === undefined) continue
+      const model = route.models[job.tier]
+      const startedAt = Date.now()
       try {
         const result = await call(route)
         if (!this.answered.includes(route.label)) this.answered.push(route.label)
+        log('info', 'router', `call ok — ${route.label}`, {
+          tier: job.tier,
+          model,
+          image: job.hasImage,
+          ms: Date.now() - startedAt
+        })
         return result
       } catch (err) {
         lastError = err
+        log('warn', 'router', `call failed — ${route.label}`, {
+          tier: job.tier,
+          model,
+          image: job.hasImage,
+          ms: Date.now() - startedAt,
+          failover: i < routes.length - 1,
+          error: err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300)
+        })
       }
     }
     if (lastError instanceof Error) throw lastError

@@ -33,10 +33,12 @@ import { Results } from './views/Results'
 import { LedgerView } from './views/Ledger'
 import { Telemetry } from './views/Telemetry'
 import { Welcome } from './views/Welcome'
+import { RealTests } from './views/RealTests'
+import { LogsView } from './views/Logs'
 import { desktopLabel, desktopShort } from './product/DesktopPicker'
 import { UpdateLine } from './product/UpdateNotice'
 
-export type Tab = 'lab' | 'run' | 'results' | 'ledger' | 'telemetry'
+export type Tab = 'lab' | 'run' | 'results' | 'ledger' | 'telemetry' | 'tests' | 'logs'
 
 export function App(): React.ReactElement {
   const [tab, setTab] = useState<Tab>('lab')
@@ -404,7 +406,9 @@ export function App(): React.ReactElement {
               ['run', 'Run', null],
               ['results', 'Results', result ? result.runs.filter((r) => r.passed).length : null],
               ['ledger', 'Ledger', liveLedger ? liveLedger.items.length : null],
-              ['telemetry', 'Telemetry', null]
+              ['telemetry', 'Telemetry', null],
+              ['tests', 'Real tests', null],
+              ['logs', 'Logs', null]
             ] as [Tab, string, number | null][]
           ).map(([key, label, count]) => (
             <button key={key} className={`nav-item ${tab === key ? 'active' : ''}`} onClick={() => setTab(key)}>
@@ -510,6 +514,19 @@ export function App(): React.ReactElement {
             )}
             {tab === 'ledger' && <LedgerView ledger={liveLedger} lastRun={lastRun} />}
             {tab === 'telemetry' && <Telemetry result={result} steps={liveSteps} />}
+            <div style={{ display: tab === 'tests' ? undefined : 'none' }}>
+              <RealTests
+                engine={engine}
+                setEngine={chooseEngine}
+                choice={choice}
+                setChoice={setChoice}
+                availableModels={availableModels}
+                brainProblem={problem}
+              />
+            </div>
+            <div style={{ display: tab === 'logs' ? undefined : 'none' }}>
+              <LogsView />
+            </div>
           </>
         )}
       </main>

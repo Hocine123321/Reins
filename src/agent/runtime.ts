@@ -18,6 +18,7 @@ import type {
 } from '../shared/types'
 import { diffPlan, parsePlan, PLAN_SYSTEM } from '../shared/plan'
 import { costFor } from '../shared/cost'
+import { log } from '../shared/log'
 import type { Models } from '../shared/routing'
 import { confirmReason } from '../product/safety'
 import type { Provider } from '../providers'
@@ -120,6 +121,17 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   const gateWaitMs = opts.changeGate?.waitMs ?? (executor.id === 'fixture' ? 0 : 1200)
   const gatePollMs = opts.changeGate?.pollMs ?? 150
   const quietMs = opts.quietMs ?? 400
+
+  log('info', 'runtime', 'run started', {
+    taskId: task.id,
+    mode,
+    provider: provider.id,
+    executor: executor.id,
+    models,
+    guide,
+    maxSteps,
+    ...(opts.budget !== undefined ? { budget: opts.budget } : {})
+  })
 
   await executor.reset(task.id)
   provider.reset?.()
@@ -236,6 +248,13 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     extra: planDiff.extra,
     ...(planNote ? { note: planNote } : {})
   }
+  log('info', 'runtime', 'plan', {
+    taskId: task.id,
+    source: planReport.source,
+    items: items.length,
+    ...(planReport.missed.length > 0 ? { missed: planReport.missed } : {}),
+    ...(planNote ? { note: planNote } : {})
+  })
 
   const trajectory: TrajectoryStep[] = []
   const steps: StepRecord[] = []
@@ -312,6 +331,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       // holding is let go at once.
       if (opts.shouldStop?.()) {
         stop = true
+        log('warn', 'runtime', 'stop seen — releasing held keys', { taskId: task.id, verb: cmd.verb })
         await releaseHeld((result) => executed.push(result))
         return
       }
@@ -355,6 +375,7 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
           if (!allowed) {
             commands.push(formatForRecord(cmd))
             executed.push({ ok: false, note: `not confirmed: ${question}`, frameId: shot.frameId })
+            log('info', 'runtime', 'command not confirmed', { taskId: task.id, question })
             return
           }
         }
@@ -369,6 +390,13 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       if (cmd.verb !== 'wait' && cmd.verb !== 'done' && cmd.verb !== 'abort') lastAgentActAt = Date.now()
       executed.push(result)
       commands.push(formatForRecord(cmd))
+      if (!result.ok && !guide) {
+        log('warn', 'runtime', 'command failed', {
+          taskId: task.id,
+          verb: cmd.verb,
+          note: result.note.slice(0, 300)
+        })
+      }
       if (firstActionAt === 0) firstActionAt = Date.now()
       if (cmd.verb === 'done') {
         claimedSummary = cmd.summary
@@ -419,6 +447,10 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       opts.onShot?.(after)
       if (after.dataUrl === shot.dataUrl) {
         retried = true
+        log('warn', 'runtime', 'screen unchanged — retrying the step on a fresh frame', {
+          taskId: task.id,
+          index
+        })
         const retryBands = buildBands(
           {
             ledger,
@@ -488,6 +520,19 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
     record.ledger = ledger
     opts.onLedger?.(ledger)
 
+    log('info', 'runtime', 'step', {
+      taskId: task.id,
+      index,
+      frameId: shot.frameId,
+      commands: commands.slice(0, 8),
+      results: executed.slice(0, 8).map((r) => ({ ok: r.ok, note: r.note.slice(0, 200) })),
+      latencyMs,
+      tokens: stepUsage,
+      gateSkipped,
+      retried,
+      prefixStable: record.prefixStable
+    })
+
     if (!finished) {
       await executor.tick?.(index)
       if (commands.length === 0) {
@@ -508,6 +553,14 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   let lastVerdict: Verdict | null = null
   let verifierFrame: string | undefined
   const stopped = opts.shouldStop?.() === true
+  if (stopped) log('warn', 'runtime', 'stop requested by the user', { taskId: task.id })
+  if (budgetExceeded) {
+    log('warn', 'runtime', 'budget exceeded — stopping', {
+      taskId: task.id,
+      budget: opts.budget ?? null,
+      cost
+    })
+  }
 
   if (mode === 'harness' && provider.id !== 'mock' && !budgetExceeded && !stopped && !guide) {
     for (let round = 0; round < 2; round += 1) {
@@ -532,6 +585,18 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       lastVerdict = verdict
       if (watched) verifierFrame = watched.dataUrl
       verifierEvidence = verdict.checks.map((c) => `${c.passed ? 'pass' : 'FAIL'} ${c.criterion}: ${c.evidence}`)
+      log(verdict.pass ? 'info' : 'warn', 'runtime', 'verification', {
+        taskId: task.id,
+        round,
+        model: models.verifier,
+        pass: verdict.pass,
+        missing: verdict.missing.slice(0, 6),
+        checks: verdict.checks.slice(0, 8).map((c) => ({
+          passed: c.passed,
+          criterion: c.criterion.slice(0, 140),
+          evidence: c.evidence.slice(0, 220)
+        }))
+      })
 
       if (verdict.pass) break
 
@@ -569,6 +634,11 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
       }
 
       // Repair round: give the agent the shortfall and let it act on it.
+      log('info', 'runtime', 'repair round', {
+        taskId: task.id,
+        round,
+        missing: verdict.missing.slice(0, 6)
+      })
       const repairElements = await executor.elements()
       const repairShot = await executor.screenshot()
       opts.onShot?.(repairShot)
@@ -617,6 +687,12 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
         prefixHash: 'repair',
         retried: true
       })
+      log('info', 'runtime', 'repair step', {
+        taskId: task.id,
+        round,
+        commands: repairCommands.map(formatForRecord).slice(0, 8),
+        results: repairResults.slice(0, 8).map((r) => ({ ok: r.ok, note: r.note.slice(0, 200) }))
+      })
     }
   } else if (mode === 'harness') {
     verifierEvidence = budgetExceeded
@@ -637,18 +713,30 @@ export async function runTask(opts: RunOptions): Promise<RunResult> {
   const check = opts.judge ? opts.judge(lastVerdict) : scoreTask(task, snapshot)
   const stats = await executor.stats()
   const answeredBy = provider.answeredBy?.()
-  const evidence = budgetExceeded
+  const answerEvidence = budgetExceeded
     ? `${check.evidence}; the run stopped: its budget of $${(opts.budget ?? 0).toFixed(2)} was spent ($${cost.toFixed(2)})`
     : check.evidence
+  const durationMs = Date.now() - startedAt
+  log('info', 'runtime', 'run finished', {
+    taskId: task.id,
+    mode,
+    passed: check.pass,
+    durationMs,
+    cost,
+    steps: steps.length,
+    verdictPass: lastVerdict ? lastVerdict.pass : null,
+    budgetExceeded,
+    stopped
+  })
 
   return {
     taskId: task.id,
     mode,
     passed: check.pass,
-    evidence,
+    evidence: answerEvidence,
     steps,
     usage,
-    durationMs: Date.now() - startedAt,
+    durationMs,
     verifierRejected,
     verifierEvidence,
     noChangeClicks: stats.noChangeClicks,

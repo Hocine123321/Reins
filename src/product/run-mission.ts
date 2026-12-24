@@ -4,6 +4,7 @@ import type { Models } from '../shared/routing'
 import type { Annotation, Executor, Planner, Screenshot, StepRecord } from '../shared/types'
 import type { Provider } from '../providers'
 import type { Task } from '../tasks/tasks'
+import { log } from '../shared/log'
 import { missionStatus, type Mission } from './mission'
 
 export interface MissionOptions {
@@ -17,6 +18,8 @@ export interface MissionOptions {
   shouldStop?: () => boolean
   /** True while the mission is paused — the loop waits between steps. */
   shouldPause?: () => boolean
+  /** Asks the user before an irreversible command runs; absent means nothing is held back. */
+  confirm?: (question: string) => Promise<boolean>
   /** True when the mission only annotates the screen: it never clicks or types. */
   guide?: boolean
   /** Called for every annotation command in guide mode, so the overlay can draw it. */
@@ -49,6 +52,12 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
   }
 
   let ledger: Ledger = createLedger(mission.goal)
+  log('info', 'mission', 'started', {
+    id: mission.id,
+    goal: mission.goal.slice(0, 240),
+    guide: opts.guide === true,
+    models: opts.models
+  })
 
   const result = await runTask({
     task,
@@ -60,6 +69,7 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
     ...(opts.planner ? { planner: opts.planner } : {}),
     ...(opts.shouldStop ? { shouldStop: opts.shouldStop } : {}),
     ...(opts.shouldPause ? { shouldPause: opts.shouldPause } : {}),
+    ...(opts.confirm ? { confirm: opts.confirm } : {}),
     ...(opts.guide ? { guide: true } : {}),
     ...(opts.onAnnotate ? { onAnnotate: opts.onAnnotate } : {}),
     judge: (verdict) =>
@@ -78,6 +88,22 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
     },
     ...(opts.onStep ? { onStep: opts.onStep } : {}),
     ...(opts.onShot ? { onShot: opts.onShot } : {})
+  }).catch((err: unknown) => {
+    log('error', 'mission', 'failed', {
+      id: mission.id,
+      message: err instanceof Error ? err.message : String(err)
+    })
+    throw err
+  })
+
+  const status = missionStatus(result.verdict)
+  log(status === 'done' ? 'info' : 'warn', 'mission', 'finished', {
+    id: mission.id,
+    status,
+    steps: result.steps.length,
+    durationMs: result.durationMs,
+    cost: result.cost,
+    verdictPass: result.verdict ? result.verdict.pass : null
   })
 
   // What a saved mission keeps instead of frames: a few lines describing the
@@ -87,7 +113,7 @@ export async function runMission(opts: MissionOptions): Promise<Mission> {
 
   return {
     ...mission,
-    status: missionStatus(result.verdict),
+    status,
     ledger,
     steps: result.steps,
     // The routing the mission actually ran with, and the providers that

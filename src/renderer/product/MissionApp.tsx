@@ -8,6 +8,7 @@ import { DEFAULT_LOCAL_URL, DEFAULT_MODELS, NO_MODELS } from '../../shared/routi
 import type { StepRecord } from '../../shared/types'
 import { BrainCard, RoutingCard } from './BrainControls'
 import { ReinsMark, Waveform } from './ReinsMark'
+import { LogView } from './LogView'
 
 /**
  * The mission window: the app.
@@ -444,6 +445,11 @@ export function MissionApp(): React.ReactElement {
               </tbody>
             </table>
           )}
+        </div>
+
+        <h2>Logs</h2>
+        <div className="card">
+          <LogView height={220} />
         </div>
 
         <BrainCard

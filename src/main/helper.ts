@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface, type Interface } from 'node:readline'
 import { unlink, writeFile } from 'node:fs/promises'
+import { log } from '../shared/log'
 
 /** A file written before the helper starts — its script, for instance. */
 export interface HelperFile {
@@ -78,6 +79,7 @@ export class DesktopHelper {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true
     })
+    log('info', 'helper', `spawning ${this.programName()}`, { pid: child.pid ?? null })
     this.child = child
     this.handshake = null
     this.stderrTail = ''
@@ -116,6 +118,9 @@ export class DesktopHelper {
       if (msg['ready'] === true && typeof msg['id'] !== 'number') {
         clearTimeout(startTimer)
         this.handshake = msg
+        log('info', 'helper', `ready — ${this.programName()}`, {
+          version: typeof msg['version'] === 'string' ? msg['version'] : null
+        })
         resolveStart(msg)
         return
       }
@@ -132,6 +137,7 @@ export class DesktopHelper {
     const failed = (why: string): void => {
       clearTimeout(startTimer)
       const error = new Error(why)
+      log('warn', 'helper', `stopped — ${this.programName()}`, { reason: why.slice(0, 300) })
       const active = this.child === child
       if (active) {
         this.handshake = null
@@ -230,6 +236,7 @@ export class DesktopHelper {
     return await new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id)
+        log('warn', 'helper', `timeout waiting for ${op} — ${this.programName()}`, { timeoutMs: limit })
         reject(new Error(`${this.programName()} did not answer in time`))
         // A helper stuck on one call is killed so the next call starts fresh.
         if (this.child === child) {

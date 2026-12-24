@@ -11,6 +11,8 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
+import type { RealTestEvent, RealTestInfo, RealTestStart } from '../product/real-tests'
+import type { LogEntry } from '../shared/log'
 import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
 
 /**
@@ -76,6 +78,28 @@ const api = {
     ipcRenderer.on('overlay:state', listener)
     return () => {
       ipcRenderer.removeListener('overlay:state', listener)
+    }
+  },
+  logsRecent: (limit?: number): Promise<LogEntry[]> => ipcRenderer.invoke('logs:recent', limit ?? 500),
+  logsPath: (): Promise<string> => ipcRenderer.invoke('logs:path'),
+  openLogsFolder: (): Promise<boolean> => ipcRenderer.invoke('logs:open'),
+  onLog: (callback: (entry: LogEntry) => void): (() => void) => {
+    const listener = (_event: unknown, data: LogEntry): void => callback(data)
+    ipcRenderer.on('logs:entry', listener)
+    return () => {
+      ipcRenderer.removeListener('logs:entry', listener)
+    }
+  },
+  realTestsList: (): Promise<RealTestInfo[]> => ipcRenderer.invoke('realtests:list'),
+  realTestsCapability: (): Promise<ExecutorCapability> => ipcRenderer.invoke('realtests:capability'),
+  realTestsStart: (choice: BrainChoice, ids?: string[]): Promise<RealTestStart> =>
+    ipcRenderer.invoke('realtests:start', choice, ids),
+  realTestsStop: (): Promise<boolean> => ipcRenderer.invoke('realtests:stop'),
+  onRealTestEvent: (callback: (event: RealTestEvent) => void): (() => void) => {
+    const listener = (_event: unknown, data: RealTestEvent): void => callback(data)
+    ipcRenderer.on('realtests:event', listener)
+    return () => {
+      ipcRenderer.removeListener('realtests:event', listener)
     }
   },
   setKey: (value: string): Promise<boolean> => ipcRenderer.invoke('key:set', value),
