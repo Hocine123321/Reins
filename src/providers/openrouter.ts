@@ -17,7 +17,7 @@ export class OpenRouterProvider implements Provider {
 
   constructor(
     private readonly apiKey: () => string,
-    private readonly appUrl = 'https://github.com/Hocine123321/reins',
+    private readonly appUrl = 'https://github.com/Hocine123321/Reins',
     private readonly appTitle = 'Reins'
   ) {}
 

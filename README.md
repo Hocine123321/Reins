@@ -1,6 +1,6 @@
 # Reins
 
-An Electron app for Linux that measures one thing: **does a task ledger and an independent verifier make a computer-use agent actually finish the job?**
+A desktop AI agent for Linux, Windows and macOS — and a lab that measures one thing: **does a task ledger and an independent verifier make a computer-use agent actually finish the job?**
 
 Every task runs twice — once through a naive baseline (screenshot, ask, one action), once through the harness (prompt bands, ledger, streaming executor, verifier). The score is the difference between them.
 
@@ -28,30 +28,30 @@ That artifact is the first real answer: baseline and harness side by side, per t
 
 ### 2. The app itself
 
-Every push to `main` publishes a rolling build to the **[latest release](https://github.com/Hocine123321/reins/releases/tag/latest)**, which needs no login to download:
+Every push to `main` publishes a rolling build to the **[latest release](https://github.com/Hocine123321/Reins/releases/tag/latest)**, which needs no login to download:
 
 ```bash
 # Linux — AppImage or .deb
-wget https://github.com/Hocine123321/reins/releases/latest/download/Reins-0.1.0-x86_64.AppImage
+wget https://github.com/Hocine123321/Reins/releases/latest/download/Reins-0.1.0-x86_64.AppImage
 chmod +x Reins-0.1.0-x86_64.AppImage
 ./Reins-0.1.0-x86_64.AppImage
 
 # or, Debian/Ubuntu
-wget https://github.com/Hocine123321/reins/releases/latest/download/Reins-0.1.0-amd64.deb
+wget https://github.com/Hocine123321/Reins/releases/latest/download/Reins-0.1.0-amd64.deb
 sudo apt install ./Reins-0.1.0-amd64.deb
 
 # Windows (x64)
-wget https://github.com/Hocine123321/reins/releases/latest/download/Reins-0.1.0-x64.exe
+wget https://github.com/Hocine123321/Reins/releases/latest/download/Reins-0.1.0-x64.exe
 
 # macOS (Apple silicon; also Reins-0.1.0-x64.dmg)
-wget https://github.com/Hocine123321/reins/releases/latest/download/Reins-0.1.0-arm64.dmg
+wget https://github.com/Hocine123321/Reins/releases/latest/download/Reins-0.1.0-arm64.dmg
 ```
 
 The installers are attached to the release as plain files — not zipped, and no login needed. The CI run does not keep its own copy.
 
 **The installers are unsigned until the signing secrets are added.** CI builds the Windows `.exe` and the macOS `.dmg`s on their own runners but has no certificate: Windows SmartScreen may say "More info → Run anyway", and on macOS a downloaded app opens with right-click → Open (or System Settings → Privacy & Security → Open Anyway). To sign them, add `CSC_LINK` and `CSC_KEY_PASSWORD` as repository secrets — electron-builder picks them up; notarization on macOS needs `notarize: true` and the Apple ID secrets on top.
 
-**The first run is one screen.** The brain (a key, a local endpoint, or the mock), the desktop (started on the one this machine has), its capability report — every permission it is missing, in plain words, with a button to the macOS panes — and one sentence of privacy: the screen, and the key if one was given, go only to the brain you chose. "Run the first task" runs T01 on that desktop; "Skip" opens the tabs. The done mark is the only thing kept on disk; the key stays in memory.
+**The first run is one screen.** The brain (a key, a local endpoint, or the mock), the desktop (started on the one this machine has), its capability report — every permission it is missing, in plain words, with a button to the macOS panes — and one sentence of privacy: the screen, and the key if one was given, go only to the brain you chose. "Run the first task" runs T01 on that desktop; "Skip" opens the tabs. The onboarding mark stays in `localStorage`; missions, logs and custom real tests live under `~/.reins`; the key stays in memory.
 
 **The update notice** asks the rolling release for the commit its notes name and compares it with the commit stamped into the build — the app says "this is the latest build", or names the newer one. **Download and open** is one click: it asks the release for its assets, picks the installer for this platform and architecture — the `.exe` on Windows, the `.dmg` built for this Mac's architecture, the `.AppImage` on Linux — downloads it into the Downloads folder while the line shows the bytes that have arrived, and opens it with the system when it arrives (an AppImage is made executable first). A failed download says why in the same line, with **try again** and the release page one click away. The installer still does the replacing — the app never overwrites itself.
 
@@ -81,7 +81,7 @@ pnpm dev                                     # level 2, in mock mode
 
 ### The mission — a goal, not a fixture task
 
-The first slice of the full app is in the console:
+The mission loop is also in the console:
 
 ```bash
 REINS_OPENROUTER_KEY=sk-or-… pnpm mission "put the Q1 numbers in column B"
@@ -125,7 +125,7 @@ It runs the same loop on this machine's desktop — X11 on Linux, Windows on Win
 | **Misclicks** | Clicks that landed on no control at all — the fixture's proxy for a stale or wrong coordinate |
 | **Steps, tokens, cost per hour** | Cost per completed task; OSWorld report adds USD per interactive hour |
 
-Scores come from each task's own `check()` predicate over real desktop state. **Never** from what the agent says it did — there is a test that asserts a lying `done` cannot turn a failure into a pass.
+Scores on the fixture come from each task's own `check()` predicate over the fixture's state. **Never** from what the agent says it did — there is a test that asserts a lying `done` cannot turn a failure into a pass. On a real desktop the task predicates cannot read fixture state, so the verifier's verdict on the final frame is the outcome: `done`, `failed`, or `unverified` when no verdict ran.
 
 **Every step can be replayed.** In Results, a run's steps open on click: the frame the step acted on, the commands it ran, the results, and the ledger as it stood when that step ended. A repair round after a failed verification is marked `retried`. A run that cannot be replayed cannot be audited.
 
@@ -197,7 +197,7 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 
 **The Windows executor captures with GDI, not `Windows.Graphics.Capture`, and has not been run on a Windows desktop from here.** `Windows.Graphics.Capture` has no route from a stock PowerShell without WinRT and D3D11 interop in a compiled helper, so the executor takes the frame through GDI's `CopyFromScreen` (made per-monitor DPI aware first, so the frame, the screen bounds and `SendInput` share physical pixels) and the capability report says GDI — `Windows.Graphics.Capture` is the upgrade if GDI returns black frames on hardware-accelerated content. **The helper process is long-lived now**, answering JSON lines for probe, capture, input, idle and elements; the C# helper is compiled once and cached by source hash. UI Automation is read from the desktop's top-level windows (capped at 70 named, on-screen controls) and the element tree is a convenience, not a guarantee: an app that exposes nothing to UIA still works from pixels. Input reaches the signed-in session's desktop only — a UAC prompt or an elevated window ignores `SendInput` — and the frame spans the whole virtual screen, every monitor, with its origin at the virtual screen's top-left corner, which is where the model's coordinates are measured from. The platform, session, PowerShell, capture, input, idle and element checks are unit-tested through a fake PowerShell daemon; the real Win32 calls (`SendInput`, `CopyFromScreen`, the DPI context, UIA) are what the first run on Windows proves.
 
-**The installers are unsigned, and the update check does not install anything.** CI builds the Windows and macOS packages on their own runners and attaches them to the rolling release, but no certificate is in the repository yet — SmartScreen and Gatekeeper will warn, and the README says so rather than calling the builds signed. The update check compares commit stamps, and **download and open** saves the installer into Downloads and hands it to the system; the installer still does the replacing over the running app — the app never installs or overwrites itself. The first-run screen's "Run the first task" is a lab run: it runs T01 in both modes — the naive baseline first — on the desktop you chose, and a lab run has no confirmation prompt (that rule is the mission window's). On the fixture nothing on this machine is touched; on a real desktop the agent will click and type on it. "Onboarded" is the only thing stored on disk (`localStorage`); the key stays in memory. None of this has been run on a fresh machine from here — that is what the exit criterion measures.
+**The installers are unsigned, and the update check does not install anything.** CI builds the Windows and macOS packages on their own runners and attaches them to the rolling release, but no certificate is in the repository yet — SmartScreen and Gatekeeper will warn, and the README says so rather than calling the builds signed. The update check compares commit stamps, and **download and open** saves the installer into Downloads and hands it to the system; the installer still does the replacing over the running app — the app never installs or overwrites itself. The first-run screen's "Run the first task" is a lab run: it runs T01 in both modes — the naive baseline first — on the desktop you chose, and a lab run has no confirmation prompt (that rule is the mission window's). On the fixture nothing on this machine is touched; on a real desktop the agent will click and type on it. "Onboarded" stays in `localStorage`; missions, logs and custom real tests live under `~/.reins`, and the key stays in memory. None of this has been run on a fresh machine from here — that is what the exit criterion measures.
 
 ## Layout
 
@@ -236,7 +236,7 @@ scripts/osworld.ts the OSWorld 2.1 benchmark adapter
 1. typecheck and unit test;
 2. score the suite headless, **twice**, and fail if the digest moves;
 3. launch Electron under `xvfb` to prove the app actually starts;
-4. package `AppImage` and `.deb`, and attach them to a GitHub release.
+4. package the Linux `AppImage` and `.deb`, the Windows NSIS `.exe` and the macOS `.dmg`/`.zip`, and attach all three to the rolling `latest` release.
 
 ```bash
 pnpm typecheck

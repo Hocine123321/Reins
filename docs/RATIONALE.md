@@ -1,6 +1,6 @@
 # Rationale
 
-Why this app measures what it measures. Condensed from a longer study of OpenAI's Skydive (December 2026) and the OSWorld 2.x benchmark.
+Why Reins measures what it measures. Condensed from a longer study of OpenAI's Skydive (December 2026) and the OSWorld 2.x benchmark.
 
 ---
 
@@ -90,12 +90,12 @@ A test enforces the corollary: an agent that emits `done "all finished"` without
 | Absent | Why |
 |---|---|
 | WebRTC | Worth 50–80 ms. Not the bottleneck, and the hardest thing to build |
-| Voice / duplex audio | Doubles cost, and push-to-talk is better anyway |
-| Overlay window | The function matters, the floating orb does not |
+| Full-duplex voice / audio | Recorded as the largest remaining Skydive gap; push-to-talk and STT are the next step, not a claim of parity |
 | A trained action model | Needs trajectory data that does not exist yet |
-| Wayland | Needs the RemoteDesktop portal or uinput. Out of scope, and stated in the UI rather than failing quietly |
-| macOS / Windows clients | Linux first, because that is what ships |
-| Subscription auth | A growth channel, not a measurement |
+| A subscription for the worker | A signed-in CLI answers the planning call only; the per-step worker still needs a vision model with a key |
+| Teach-once macros | Skydive cannot do it either yet; a later differentiator, not parity work |
+
+The overlay, the Wayland screen cast, the Windows and macOS executors and the subscription planner were added after this rationale was first written and are part of Reins today.
 
 ## 8. What would make this thesis wrong
 

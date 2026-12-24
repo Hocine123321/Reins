@@ -55,8 +55,8 @@ function buildSha(): string {
   return typeof __BUILD_SHA__ === 'string' ? __BUILD_SHA__ : 'dev'
 }
 
-const RELEASE_PAGE = 'https://github.com/Hocine123321/reins/releases/tag/latest'
-const RELEASE_API = 'https://api.github.com/repos/Hocine123321/reins/releases/tags/latest'
+const RELEASE_PAGE = 'https://github.com/Hocine123321/Reins/releases/tag/latest'
+const RELEASE_API = 'https://api.github.com/repos/Hocine123321/Reins/releases/tags/latest'
 
 const isSmokeTest = process.argv.includes('--smoke')
 
@@ -411,7 +411,7 @@ ipcMain.handle('updates:download', async (event): Promise<UpdateDownload> => {
 
 // Only the release page is opened from the renderer, whatever URL it passes.
 ipcMain.handle('shell:release', async (_event, url: string) => {
-  const target = url.startsWith('https://github.com/Hocine123321/reins/releases')
+  const target = url.startsWith('https://github.com/Hocine123321/Reins/releases')
     ? url
     : RELEASE_PAGE
   await shell.openExternal(target)
