@@ -14,7 +14,7 @@ import type { BrainChoice } from '../product/brain'
 import type { AppMode, ProductSettings, SettingsPatch, SettingsSnapshot } from '../product/settings'
 import type { RealTestEvent, RealTestInfo, RealTestInput, RealTestStart } from '../product/real-tests'
 import type { LogEntry } from '../shared/log'
-import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
+import type { ReleaseList, UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
 
 /**
  * The only surface the renderer can reach. Everything else — the providers, the
@@ -121,6 +121,8 @@ const api = {
   version: (): Promise<string> => ipcRenderer.invoke('app:version'),
   nativeDesktop: (): Promise<DesktopId> => ipcRenderer.invoke('desktop:native'),
   checkUpdate: (): Promise<UpdateState> => ipcRenderer.invoke('updates:check'),
+  /** The newest versioned releases with their notes, for the Updates panel. */
+  listUpdates: (): Promise<ReleaseList> => ipcRenderer.invoke('updates:releases'),
   downloadUpdate: (): Promise<UpdateDownload> => ipcRenderer.invoke('updates:download'),
   onUpdateProgress: (callback: (progress: UpdateProgress) => void): (() => void) => {
     const listener = (_event: unknown, data: UpdateProgress): void => callback(data)

@@ -1,10 +1,9 @@
 import React, { useEffect } from 'react'
 import type { BrainChoice } from '../../product/brain'
 import type { DesktopId, ExecutorCapability } from '../../shared/types'
-import type { UpdateDownload, UpdateProgress, UpdateState } from '../../main/updates'
+import type { UpdateState } from '../../main/updates'
 import { BrainCard, RoutingCard } from './BrainControls'
 import { DesktopAccess } from './DesktopAccess'
-import { UpdateLine } from './UpdateNotice'
 
 interface Props {
   choice: BrainChoice
@@ -17,11 +16,7 @@ interface Props {
   onOpenPrivacy: (kind: 'accessibility' | 'screen-recording') => void
   version: string
   update: UpdateState | null
-  download: UpdateDownload | null
-  downloading: boolean
-  progress: UpdateProgress | null
-  onDownload: () => void
-  onOpenRelease: () => void
+  onOpenUpdates: () => void
   onClose: () => void
 }
 
@@ -37,11 +32,7 @@ export function ProductSettingsPanel({
   onOpenPrivacy,
   version,
   update,
-  download,
-  downloading,
-  progress,
-  onDownload,
-  onOpenRelease,
+  onOpenUpdates,
   onClose
 }: Props): React.ReactElement {
   useEffect(() => {
@@ -112,22 +103,20 @@ export function ProductSettingsPanel({
           <p className="muted" style={{ marginTop: 0 }}>
             Reins version <span className="mono">{version || '—'}</span>
           </p>
-          {update === null ? (
-            <p className="muted" style={{ marginBottom: 0 }}>
-              Checking for updates…
-            </p>
-          ) : (
-            <p className="muted" style={{ marginBottom: 0 }}>
-              <UpdateLine
-                update={update}
-                download={download}
-                downloading={downloading}
-                progress={progress}
-                onDownload={onDownload}
-                onOpenRelease={onOpenRelease}
-              />
-            </p>
-          )}
+          <p className="muted">
+            {update === null
+              ? 'Checking for updates…'
+              : update.state === 'available'
+                ? `Version ${update.latest} is available — you have ${update.current}.`
+                : update.state === 'current'
+                  ? `You’re on the latest version (${update.latest ?? update.current}).`
+                  : update.state === 'dev'
+                    ? 'Built from source — update checks run on packaged builds.'
+                    : `Couldn’t check for updates: ${update.detail ?? 'unknown reason'}.`}
+          </p>
+          <button className="ghost" onClick={onOpenUpdates}>
+            Open updates
+          </button>
         </div>
       </div>
     </div>

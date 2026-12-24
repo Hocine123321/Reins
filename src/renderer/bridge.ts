@@ -13,7 +13,7 @@ import type { BrainChoice } from '../product/brain'
 import type { AppMode, ProductSettings, SettingsPatch, SettingsSnapshot } from '../product/settings'
 import type { RealTestEvent, RealTestInfo, RealTestInput, RealTestStart } from '../product/real-tests'
 import type { LogEntry } from '../shared/log'
-import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
+import type { ReleaseList, UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
 
 /**
  * The part of the preload bridge the renderer uses.
@@ -102,6 +102,8 @@ export interface ReinsBridge {
   version: () => Promise<string>
   /** The update check, against the latest release's version. */
   checkUpdate: () => Promise<UpdateState>
+  /** The newest versioned releases with their notes, for the Updates panel. */
+  listUpdates: () => Promise<ReleaseList>
   /** Download the release's installer for this platform and open it with the system. */
   downloadUpdate: () => Promise<UpdateDownload>
   /** The bytes arriving while an update downloads. */

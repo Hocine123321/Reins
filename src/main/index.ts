@@ -47,9 +47,11 @@ import {
 } from './real-tests-store'
 import {
   parseReleaseAssets,
+  parseReleaseList,
   parseReleaseVersion,
   pickAsset,
   updateState,
+  type ReleaseList,
   type UpdateDownload,
   type UpdateProgress,
   type UpdateState
@@ -68,6 +70,7 @@ function buildSha(): string {
 
 const RELEASE_PAGE = 'https://github.com/Hocine123321/Reins/releases/latest'
 const RELEASE_API = 'https://api.github.com/repos/Hocine123321/Reins/releases/latest'
+const RELEASES_API = 'https://api.github.com/repos/Hocine123321/Reins/releases?per_page=10'
 
 const isSmokeTest = process.argv.includes('--smoke')
 
@@ -440,6 +443,28 @@ ipcMain.handle('updates:check', async (): Promise<UpdateState> => {
     const detail = err instanceof Error ? err.message : String(err)
     log('warn', 'updates', 'check failed', { error: detail })
     return { state: 'unknown', current, detail }
+  }
+})
+
+// The release history for the Updates panel: the newest versioned releases,
+// with their notes, so old and new builds can be told apart and read about.
+ipcMain.handle('updates:releases', async (): Promise<ReleaseList> => {
+  const current = app.getVersion()
+  try {
+    const res = await fetch(RELEASES_API, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Reins' }
+    })
+    if (!res.ok) {
+      log('warn', 'updates', 'release history failed', { status: res.status })
+      return { current, releases: [], detail: `GitHub answered ${res.status}` }
+    }
+    const releases = parseReleaseList(await res.json(), 10)
+    log('info', 'updates', 'release history listed', { count: releases.length })
+    return { current, releases }
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err)
+    log('warn', 'updates', 'release history failed', { error: detail })
+    return { current, releases: [], detail }
   }
 })
 

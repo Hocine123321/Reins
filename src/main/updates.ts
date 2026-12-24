@@ -52,6 +52,53 @@ export function updateState(current: string, latest: string | null): UpdateState
   return { state: 'current', current, latest }
 }
 
+/** One published release as the Updates panel lists it. */
+export interface ReleaseNote {
+  version: string
+  name: string
+  notes: string
+  url: string
+  publishedAt: string
+}
+
+/** The newest releases for the Updates panel, newest version first; detail explains a failed fetch. */
+export interface ReleaseList {
+  current: string
+  releases: ReleaseNote[]
+  detail?: string
+}
+
+/**
+ * Read GitHub's releases list into the versioned releases the app shows.
+ *
+ * Drafts, prereleases and anything whose tag is not a semantic version (such
+ * as the retired rolling `latest` release) are skipped; the rest are sorted by
+ * version, newest first — never by the order GitHub happens to return.
+ */
+export function parseReleaseList(json: unknown, limit = 10): ReleaseNote[] {
+  if (!Array.isArray(json)) return []
+  const out: ReleaseNote[] = []
+  for (const item of json) {
+    if (item === null || typeof item !== 'object') continue
+    const record = item as Record<string, unknown>
+    if (record['draft'] === true || record['prerelease'] === true) continue
+    const version = parseReleaseVersion(record)
+    if (version === null) continue
+    const url = typeof record['html_url'] === 'string' ? record['html_url'] : ''
+    if (url === '') continue
+    const name = typeof record['name'] === 'string' && record['name'].trim() !== '' ? record['name'].trim() : `Reins v${version}`
+    out.push({
+      version,
+      name,
+      notes: typeof record['body'] === 'string' ? record['body'] : '',
+      url,
+      publishedAt: typeof record['published_at'] === 'string' ? record['published_at'] : ''
+    })
+  }
+  out.sort((a, b) => (compareVersions(b.version, a.version) ?? 0))
+  return out.slice(0, Math.max(1, Math.trunc(limit)))
+}
+
 /** One downloadable file on a release: its name, its URL on GitHub, and its size when known. */
 export interface ReleaseAsset {
   name: string

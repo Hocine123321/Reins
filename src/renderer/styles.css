@@ -1231,3 +1231,127 @@ ul.tight li {
   margin: 0 0 10px;
 }
 
+/* ---- Product mode: Updates panel ---- */
+
+.updates-panel {
+  width: min(720px, 100%);
+}
+
+.updates-badge {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 10px;
+  line-height: 1.4;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(91, 155, 248, 0.18);
+  border: 1px solid rgba(91, 155, 248, 0.4);
+  color: #bfd9ff;
+}
+
+.updates-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.updates-status-row .updates-check-btn {
+  margin-left: auto;
+}
+
+.updates-status-text {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.updates-footnote {
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.update-progress {
+  margin-top: 14px;
+}
+
+.update-progress-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #c9c9d1;
+}
+
+.progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-strong), #bfd9ff);
+  transition: width 0.15s ease;
+}
+
+.update-release-card {
+  background: #0d0d0e;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 16px 18px;
+  margin-bottom: 12px;
+}
+
+.update-release-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.update-release-version {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.update-release-date {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.update-release-notes {
+  margin-top: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #c9c9d1;
+  background: #0b0b0c;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  padding: 12px 14px;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.updates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.updates-list .product-details {
+  margin-top: 0;
+}
+
+.updates-list .product-details > summary .mono {
+  font-size: 13px;
+  color: #ffffff;
+}
+

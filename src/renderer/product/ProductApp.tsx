@@ -4,7 +4,7 @@ import type { BrainChoice } from '../../product/brain'
 import { brainProblem, brainProvider } from '../../product/brain'
 import type { Ledger } from '../../shared/ledger'
 import type { DesktopId, ExecutorCapability, StepRecord } from '../../shared/types'
-import type { UpdateDownload, UpdateProgress, UpdateState } from '../../main/updates'
+import type { ReleaseList, UpdateDownload, UpdateProgress, UpdateState } from '../../main/updates'
 import {
   brainSettingsOf,
   toBrainChoice,
@@ -12,9 +12,9 @@ import {
   type ProductSettings
 } from '../../product/settings'
 import { ReinsMark, Waveform } from './ReinsMark'
-import { UpdateLine } from './UpdateNotice'
 import { ProductOnboarding } from './ProductOnboarding'
 import { ProductSettingsPanel } from './ProductSettings'
+import { ProductUpdates } from './ProductUpdates'
 import {
   ProductMissionView,
   missionStatusLabel,
@@ -41,10 +41,13 @@ export function ProductApp(): React.ReactElement {
   const [version, setVersion] = useState('')
   const [availableModels, setAvailableModels] = useState<string[]>([])
   const [update, setUpdate] = useState<UpdateState | null>(null)
+  const [releases, setReleases] = useState<ReleaseList | null>(null)
+  const [checkingUpdates, setCheckingUpdates] = useState(false)
   const [download, setDownload] = useState<UpdateDownload | null>(null)
   const [downloadProgress, setDownloadProgress] = useState<UpdateProgress | null>(null)
   const [downloading, setDownloading] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
+  const [showUpdates, setShowUpdates] = useState(false)
   const [goal, setGoal] = useState('')
   const [guide, setGuide] = useState(false)
   const [running, setRunning] = useState(false)
@@ -99,12 +102,13 @@ export function ProductApp(): React.ReactElement {
         savedKeyRef.current = snapshot.apiKey
         setLoaded(true)
 
-        const [native, cap, ver, upd, missions] = await Promise.all([
+        const [native, cap, ver, upd, missions, list] = await Promise.all([
           window.reins.nativeDesktop().catch(() => 'x11' as DesktopId),
           window.reins.desktopCapability().catch(() => null),
           window.reins.version().catch(() => ''),
           window.reins.checkUpdate().catch(() => null),
-          window.reins.missionList().catch(() => [] as MissionSummary[])
+          window.reins.missionList().catch(() => [] as MissionSummary[]),
+          window.reins.listUpdates().catch(() => null)
         ])
         if (!alive) return
         setDesktop(native)
@@ -112,6 +116,7 @@ export function ProductApp(): React.ReactElement {
         setVersion(ver)
         setUpdate(upd)
         setHistory(missions)
+        setReleases(list)
       } catch (err) {
         if (!alive) return
         setError(err instanceof Error ? err.message : String(err))
@@ -215,17 +220,17 @@ export function ProductApp(): React.ReactElement {
     return () => clearTimeout(timer)
   }, [confirming])
 
-  // Esc stops a running task — except while the settings panel is open.
+  // Esc stops a running task — except while the settings or updates panel is open.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && running && !showSettings) {
+      if (event.key === 'Escape' && running && !showSettings && !showUpdates) {
         setStoppedByUser(true)
         void window.reins.missionStop()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [running, showSettings])
+  }, [running, showSettings, showUpdates])
 
   useEffect(() => {
     return window.reins.onUpdateProgress((progress) => setDownloadProgress(progress))
@@ -369,9 +374,32 @@ export function ProductApp(): React.ReactElement {
       .finally(() => setDownloading(false))
   }, [downloading])
 
-  const openRelease = useCallback(() => {
-    void window.reins.openRelease(update?.url)
-  }, [update])
+  const openRelease = useCallback(
+    (url?: string) => {
+      void window.reins.openRelease(url ?? update?.url)
+    },
+    [update]
+  )
+
+  const refreshUpdates = useCallback(async (): Promise<void> => {
+    if (checkingUpdates) return
+    setCheckingUpdates(true)
+    try {
+      const [state, list] = await Promise.all([
+        window.reins.checkUpdate().catch(() => null),
+        window.reins.listUpdates().catch(() => null)
+      ])
+      if (state !== null) setUpdate(state)
+      if (list !== null) setReleases(list)
+    } finally {
+      setCheckingUpdates(false)
+    }
+  }, [checkingUpdates])
+
+  const openUpdates = useCallback(() => {
+    setShowUpdates(true)
+    void refreshUpdates()
+  }, [refreshUpdates])
 
   if (!loaded) {
     return (
@@ -419,7 +447,6 @@ export function ProductApp(): React.ReactElement {
 
   const problem = brainProblem(choice)
   const canStart = !running && !starting && goal.trim() !== '' && problem === null
-  const showUpdateLine = update !== null && (update.state === 'available' || downloading || download !== null)
 
   return (
     <div className="app product-app">
@@ -465,6 +492,16 @@ export function ProductApp(): React.ReactElement {
             <button className="ghost" onClick={() => setShowSettings(true)}>
               Settings
             </button>
+            <button className="ghost" onClick={openUpdates} title="Check for updates and read release notes">
+              Updates
+              {update?.state === 'available' && (
+                <span className="updates-badge" aria-label="update available">
+                  new
+                </span>
+              )}
+            </button>
+          </div>
+          <div className="row product-sidebar-actions">
             <button
               className="ghost"
               disabled={running || switching}
@@ -474,18 +511,6 @@ export function ProductApp(): React.ReactElement {
               Lab mode
             </button>
           </div>
-          {showUpdateLine && update !== null && (
-            <p className="product-update-mini muted">
-              <UpdateLine
-                update={update}
-                download={download}
-                downloading={downloading}
-                progress={downloadProgress}
-                onDownload={downloadUpdate}
-                onOpenRelease={openRelease}
-              />
-            </p>
-          )}
           <div className="product-version muted">Version {version || '—'}</div>
         </div>
       </nav>
@@ -628,12 +653,27 @@ export function ProductApp(): React.ReactElement {
           onOpenPrivacy={openPrivacy}
           version={version}
           update={update}
+          onOpenUpdates={() => {
+            setShowSettings(false)
+            openUpdates()
+          }}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {showUpdates && (
+        <ProductUpdates
+          version={version}
+          update={update}
+          releases={releases}
+          checking={checkingUpdates}
+          onCheck={() => void refreshUpdates()}
           download={download}
           downloading={downloading}
           progress={downloadProgress}
           onDownload={downloadUpdate}
           onOpenRelease={openRelease}
-          onClose={() => setShowSettings(false)}
+          onClose={() => setShowUpdates(false)}
         />
       )}
     </div>

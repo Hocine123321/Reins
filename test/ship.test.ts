@@ -3,6 +3,7 @@ import { nativeDesktop } from '../src/main/desktop'
 import {
   formatBytes,
   parseReleaseAssets,
+  parseReleaseList,
   parseReleaseVersion,
   pickAsset,
   updateState
@@ -44,6 +45,46 @@ describe('the update check', () => {
     expect(updateState('0.1.63', null).state).toBe('unknown')
     expect(updateState('0.1.63', null).detail).toMatch(/names no version/)
     expect(updateState('not-a-version', '0.1.64').state).toBe('unknown')
+  })
+
+  it('reads the release history newest version first, skipping drafts, prereleases and non-versions', () => {
+    const raw = [
+      {
+        tag_name: 'v0.1.9',
+        name: 'Reins v0.1.9',
+        body: 'Built from `aaa1111` on `main`.',
+        html_url: 'https://github.com/Hocine123321/Reins/releases/tag/v0.1.9',
+        published_at: '2026-01-01T00:00:00Z',
+        draft: false,
+        prerelease: false
+      },
+      {
+        tag_name: 'v0.1.10',
+        html_url: 'https://github.com/Hocine123321/Reins/releases/tag/v0.1.10',
+        published_at: '2026-01-02T00:00:00Z'
+      },
+      { tag_name: 'latest', html_url: 'https://github.com/Hocine123321/Reins/releases/tag/latest' },
+      {
+        tag_name: 'v0.2.0',
+        html_url: 'https://github.com/Hocine123321/Reins/releases/tag/v0.2.0',
+        prerelease: true
+      },
+      {
+        tag_name: 'v0.2.1',
+        html_url: 'https://github.com/Hocine123321/Reins/releases/tag/v0.2.1',
+        draft: true
+      },
+      { tag_name: 'v0.1.11', html_url: '' },
+      null
+    ]
+    const list = parseReleaseList(raw)
+    expect(list.map((release) => release.version)).toEqual(['0.1.10', '0.1.9'])
+    expect(list[0]?.name).toBe('Reins v0.1.10')
+    expect(list[0]?.notes).toBe('')
+    expect(list[1]?.notes).toContain('Built from')
+    expect(list[1]?.publishedAt).toBe('2026-01-01T00:00:00Z')
+    expect(parseReleaseList(raw, 1)).toHaveLength(1)
+    expect(parseReleaseList({})).toEqual([])
   })
 
   it('picks the installer asset for each platform and architecture', () => {
