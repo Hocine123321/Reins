@@ -20,12 +20,12 @@ interface Progress {
 }
 
 /**
- * Real-world tests: the end-to-end check of Reins on this machine.
+ * Real-world tests: real tasks on the real desktop, done by the real AI brain
+ * you chose and judged by the real AI verifier from the final screen.
  *
- * Every test opens the Reins test pad window on the real desktop, lets the
- * chosen brain try the goal with the real executor, and then reads the pad's
- * own state from the page to decide pass or fail — the model's claim is never
- * the verdict. The configured key or local endpoint is the brain.
+ * There is no test page and no hardcoded check. Each test is an ordinary
+ * mission; the pass/fail is the verifier's verdict with its evidence. You can
+ * add your own real-world test goals, kept in ~/.reins/real-tests.json.
  */
 export function RealTests({
   engine,
@@ -44,6 +44,10 @@ export function RealTests({
   const [results, setResults] = useState<Record<string, RealTestResult>>({})
   const [run, setRun] = useState<RealTestRun | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [newTitle, setNewTitle] = useState('')
+  const [newGoal, setNewGoal] = useState('')
+  const [newSteps, setNewSteps] = useState('20')
+  const [adding, setAdding] = useState(false)
 
   const refreshCapability = useCallback(async (): Promise<void> => {
     setCapError(null)
@@ -103,7 +107,7 @@ export function RealTests({
     return off
   }, [])
 
-  // The mock brain replays the fixture's scripts and cannot drive the test pad.
+  // The mock brain replays the fixture's scripts; real-world tests need a real AI.
   const brain = useMemo<BrainChoice | null>(() => {
     if (engine === 'mock') return null
     return { ...choice, engine: engine === 'local' ? 'local' : 'openrouter' }
@@ -111,7 +115,7 @@ export function RealTests({
 
   const problem =
     brain === null
-      ? 'Real-world tests need a real brain — pick OpenRouter or a local endpoint below.'
+      ? 'Real-world tests need a real AI brain — pick OpenRouter or a local endpoint below.'
       : brainProblem
   const capabilityReady = capability !== null && capability.problems.length === 0
   const canRun = !running && brain !== null && brainProblem === null && capabilityReady
@@ -138,6 +142,46 @@ export function RealTests({
     void window.reins.realTestsStop()
   }, [])
 
+  const addTest = useCallback(async (): Promise<void> => {
+    const goal = newGoal.trim()
+    if (goal === '') {
+      setError('A custom test needs a goal.')
+      return
+    }
+    const steps = Number(newSteps)
+    setAdding(true)
+    setError(null)
+    try {
+      const list = await window.reins.realTestsAdd({
+        title: newTitle.trim(),
+        goal,
+        maxSteps: Number.isFinite(steps) && steps >= 3 ? steps : 20
+      })
+      setInfos(list)
+      setNewTitle('')
+      setNewGoal('')
+      setNewSteps('20')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setAdding(false)
+    }
+  }, [newGoal, newSteps, newTitle])
+
+  const removeTest = useCallback(async (id: string): Promise<void> => {
+    try {
+      const list = await window.reins.realTestsRemove(id)
+      setInfos(list)
+      setResults((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }, [])
+
   const progressText = running
     ? current !== null
       ? `Running ${current}${progress !== null ? ` · step ${progress.stepIndex + 1}: ${progress.commands.join(' · ') || '(no command)'}` : ''}`
@@ -150,9 +194,9 @@ export function RealTests({
     <>
       <h1>Real-world tests</h1>
       <p className="lede">
-        The one real end-to-end test of Reins on this machine. Each test opens the Reins test pad on your real desktop,
-        lets the agent try the goal with the chosen brain, then reads the pad&rsquo;s own state to decide pass or fail —
-        never the agent&rsquo;s claim. Every step is written to the logs.
+        Real tasks on your real desktop, done by the AI brain you choose and judged by the AI verifier from the final
+        screen. Nothing is scripted or checked by a test page: each test is an ordinary mission, and the verifier&rsquo;s
+        verdict with its per-criterion evidence decides pass or fail. Add your own goals below; they are kept on disk.
       </p>
 
       {error !== null && (
@@ -183,7 +227,7 @@ export function RealTests({
             <ul className="tight">
               {capability.checks.map((check) => (
                 <li key={check.label}>
-                  <span className={`pill ${check.ok ? 'ok' : 'bad'}`}>{check.ok ? 'ok' : 'missing'}</span>{' '}
+                  <span className={`pill ${check.ok ? 'ok' : 'missing'}`}>{check.ok ? 'ok' : 'missing'}</span>{' '}
                   <strong>{check.label}</strong> <span className="muted">{check.detail}</span>
                 </li>
               ))}
@@ -217,32 +261,105 @@ export function RealTests({
           </p>
         )}
         <div className="note" style={{ marginBottom: 0 }}>
-          Tests run against the test pad window on your real desktop with the brain configured below. They click and
-          type only in that window; the pass/fail comes from its state, and the safety review is auto-accepted so the
-          run does not wait for you.
+          Each test drives your real desktop with the chosen model and spends real tokens; the verifier is a second real
+          AI call on the final screenshot. The safety review pause is auto-accepted during tests so the run does not
+          wait for a click.
+        </div>
+      </div>
+
+      <h2>Add your own test</h2>
+      <div className="card">
+        <div className="row" style={{ alignItems: 'flex-start' }}>
+          <label className="field" style={{ flex: '1 1 180px' }}>
+            Title (optional)
+            <input
+              type="text"
+              value={newTitle}
+              placeholder="e.g. Open the calculator"
+              onChange={(e) => setNewTitle(e.target.value)}
+              disabled={running || adding}
+              spellCheck={false}
+            />
+          </label>
+          <label className="field" style={{ width: 120 }}>
+            Max steps
+            <input
+              type="text"
+              inputMode="numeric"
+              value={newSteps}
+              onChange={(e) => setNewSteps(e.target.value)}
+              disabled={running || adding}
+              spellCheck={false}
+            />
+          </label>
+        </div>
+        <label className="field" style={{ marginTop: 10 }}>
+          Goal — what the AI should do on your desktop
+          <textarea
+            rows={3}
+            value={newGoal}
+            placeholder="Open the system calculator and compute 21 × 2"
+            onChange={(e) => setNewGoal(e.target.value)}
+            disabled={running || adding}
+            spellCheck={false}
+          />
+        </label>
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="ghost" disabled={running || adding || newGoal.trim() === ''} onClick={() => void addTest()}>
+            {adding ? 'Adding…' : 'Add test'}
+          </button>
+          <span className="muted" style={{ fontSize: 12 }}>
+            Saved in <span className="mono">~/.reins/real-tests.json</span> (or <span className="mono">REINS_REAL_TESTS_FILE</span>).
+          </span>
         </div>
       </div>
 
       {infos.map((info) => {
         const result = results[info.id]
         const isCurrent = current === info.id
-        const status = isCurrent ? 'running' : result ? (result.pass ? 'pass' : 'fail') : 'not run'
+        const badge = isCurrent
+          ? 'running'
+          : result === undefined
+            ? 'not run'
+            : result.pass
+              ? 'pass'
+              : result.status === 'unverified'
+                ? 'unverified'
+                : 'fail'
         return (
           <div key={info.id} className="card" style={{ padding: '16px 18px' }}>
             <div className="row" style={{ marginBottom: 6 }}>
               <strong>{info.title}</strong>
-              <span className={`pill ${status === 'pass' ? 'ok' : status === 'fail' ? 'bad' : status === 'running' ? 'warn' : ''}`}>
-                {status}
-              </span>
-              <span className="pill">{info.guide ? 'guide' : 'act'}</span>
-              <button
-                className="ghost"
-                style={{ marginLeft: 'auto' }}
-                disabled={!canRun}
-                onClick={() => void start([info.id])}
+              <span
+                className={`pill ${
+                  badge === 'pass'
+                    ? 'ok'
+                    : badge === 'fail'
+                      ? 'bad'
+                      : badge === 'running' || badge === 'unverified'
+                        ? 'warn'
+                        : ''
+                }`}
               >
+                {badge}
+              </span>
+              <span className="pill">{info.builtin ? 'built-in' : 'custom'}</span>
+              <span className="muted" style={{ marginLeft: 'auto', fontSize: 11 }}>
+                max {info.maxSteps} steps
+              </span>
+              <button className="ghost" disabled={!canRun} onClick={() => void start([info.id])}>
                 Run
               </button>
+              {!info.builtin && (
+                <button
+                  className="ghost"
+                  disabled={running}
+                  title="Remove this custom test"
+                  onClick={() => void removeTest(info.id)}
+                >
+                  Remove
+                </button>
+              )}
             </div>
             <p className="muted" style={{ margin: '0 0 6px' }}>
               {info.description}
@@ -260,17 +377,23 @@ export function RealTests({
             {result !== undefined && (
               <div style={{ marginTop: 10 }}>
                 <div className="row" style={{ marginBottom: 4 }}>
-                  <span className={`pill ${result.pass ? 'ok' : 'bad'}`}>{result.pass ? 'pass' : 'fail'}</span>
+                  <span className={`pill ${result.pass ? 'ok' : result.status === 'unverified' ? 'warn' : 'bad'}`}>
+                    {result.pass ? 'verifier: pass' : `verifier: ${result.status}`}
+                  </span>
                   <span className="mono muted" style={{ fontSize: 11.5 }}>
                     {result.steps} step{result.steps === 1 ? '' : 's'} · {(result.durationMs / 1000).toFixed(1)} s · $
                     {result.cost.toFixed(4)}
-                    {result.verifierPass !== undefined
-                      ? ` · verifier: ${result.verifierPass ? 'pass' : 'fail'}`
-                      : ' · verifier: —'}
-                    {result.annotations > 0 ? ` · ${result.annotations} annotation(s)` : ''}
+                    {result.gateSkips > 0 ? ` · ${result.gateSkips} gate skip(s)` : ''}
                   </span>
                 </div>
-                <div className="mono" style={{ fontSize: 12, overflowWrap: 'anywhere', color: result.pass ? 'var(--ok)' : 'var(--danger)' }}>
+                <div
+                  className="mono"
+                  style={{
+                    fontSize: 12,
+                    overflowWrap: 'anywhere',
+                    color: result.pass ? 'var(--ok)' : result.status === 'unverified' ? 'var(--warn)' : 'var(--danger)'
+                  }}
+                >
                   {result.evidence}
                 </div>
                 {result.error !== undefined && (
@@ -278,7 +401,7 @@ export function RealTests({
                     error: {result.error}
                   </div>
                 )}
-                {result.verdict !== undefined && result.verdict.checks.length > 0 && !result.pass && (
+                {result.verdict !== undefined && result.verdict.checks.length > 0 && (
                   <ul className="tight" style={{ marginTop: 6 }}>
                     {result.verdict.checks.map((check, index) => (
                       <li key={index} className="mono muted" style={{ fontSize: 11.5 }}>
@@ -293,12 +416,12 @@ export function RealTests({
         )
       })}
 
-      <BrainCard engine={engine} setEngine={setEngine} choice={choice} setChoice={setChoice} />
+      <BrainCard engine={engine} setEngine={setEngine} choice={choice} setChoice={setChoice} allowMock={false} />
       <RoutingCard engine={engine} choice={choice} setChoice={setChoice} availableModels={availableModels} />
     </>
   )
 }
 
 function testsSummary(count: number): string {
-  return count === 0 ? 'loading…' : `${count} tests · real desktop · real model`
+  return count === 0 ? 'no tests yet' : `${count} test${count === 1 ? '' : 's'} · real desktop · real AI`
 }

@@ -10,7 +10,7 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
-import type { RealTestEvent, RealTestInfo, RealTestStart } from '../product/real-tests'
+import type { RealTestEvent, RealTestInfo, RealTestInput, RealTestStart } from '../product/real-tests'
 import type { LogEntry } from '../shared/log'
 import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
 
@@ -69,8 +69,12 @@ export interface ReinsBridge {
   openLogsFolder: () => Promise<boolean>
   /** Live log entries as they happen. */
   onLog: (callback: (entry: LogEntry) => void) => () => void
-  /** The built-in real-world tests. */
+  /** The built-in and custom real-world tests. */
   realTestsList: () => Promise<RealTestInfo[]>
+  /** Add your own real-world test goal; returns the updated list. */
+  realTestsAdd: (input: RealTestInput) => Promise<RealTestInfo[]>
+  /** Remove one of your custom tests by id; returns the updated list. */
+  realTestsRemove: (id: string) => Promise<RealTestInfo[]>
   /** This machine's real desktop capability report. */
   realTestsCapability: () => Promise<ExecutorCapability>
   /** Start the real-world tests (all of them, or only the ids given). */

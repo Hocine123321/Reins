@@ -1,131 +1,40 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  REAL_TESTS,
+  BUILTIN_REAL_TESTS,
   realTestInfos,
   runRealTests,
-  type PadReader,
-  type PadState,
+  type RealTestDef,
   type RealTestEvent
 } from '../src/product/real-tests'
-import type { Annotation, Command, Executor, ExecutorCapability, Screenshot } from '../src/shared/types'
+import {
+  addCustomTest,
+  allRealTests,
+  loadCustomTests,
+  removeCustomTest
+} from '../src/main/real-tests-store'
+import type { Command, Executor, ExecutorCapability, Screenshot } from '../src/shared/types'
 import type { CompleteOptions, Provider } from '../src/providers'
 import { clearLogs, recentLogs } from '../src/shared/log'
+import type { BrainChoice } from '../src/product/brain'
 
 const models = { worker: 'mock', verifier: 'mock', decider: 'mock' }
 
-function padState(overrides: Partial<PadState> = {}): PadState {
+function choice(): BrainChoice {
   return {
-    notes: '',
-    search: '',
-    searchSubmitted: null,
-    enterCount: 0,
-    clicks: 0,
-    transcript: false,
-    priority: 'Low',
-    timerStarted: false,
-    timerFinished: false,
-    finishVisible: false,
-    name: '',
-    submitted: null,
-    ...overrides
+    engine: 'openrouter',
+    apiKey: 'test',
+    localUrl: '',
+    fallback: false,
+    models,
+    localModels: models,
+    localVision: true
   }
 }
 
-function testDef(id: string): (typeof REAL_TESTS)[number] {
-  const found = REAL_TESTS.find((entry) => entry.id === id)
-  if (found === undefined) throw new Error(`missing test ${id}`)
-  return found
-}
-
-const point: Annotation = { verb: 'point', x: 10, y: 10 }
-const circle: Annotation = { verb: 'circle', x: 20, y: 20, r: 30 }
-
-describe('the real-world test checks', () => {
-  it('decides each test from the pad state, not from a model claim', () => {
-    expect(testDef('click-button').verify(padState({ clicks: 1 }), []).pass).toBe(true)
-    expect(testDef('click-button').verify(padState({ clicks: 0 }), []).pass).toBe(false)
-    expect(testDef('click-button').verify(padState({ clicks: 2 }), []).pass).toBe(false)
-
-    expect(testDef('type-text').verify(padState({ notes: 'reins-e2e-4821' }), []).pass).toBe(true)
-    expect(testDef('type-text').verify(padState({ notes: 'reins-e2e-482' }), []).pass).toBe(false)
-
-    expect(
-      testDef('search-enter').verify(
-        padState({ searchSubmitted: 'quarterly report', enterCount: 1 }),
-        []
-      ).pass
-    ).toBe(true)
-    expect(
-      testDef('search-enter').verify(
-        padState({ searchSubmitted: 'quarterly report', enterCount: 0 }),
-        []
-      ).pass
-    ).toBe(false)
-
-    expect(testDef('toggle-switch').verify(padState({ transcript: true }), []).pass).toBe(true)
-    expect(testDef('toggle-switch').verify(padState({ transcript: false }), []).pass).toBe(false)
-
-    expect(testDef('pick-option').verify(padState({ priority: 'High' }), []).pass).toBe(true)
-    expect(testDef('pick-option').verify(padState({ priority: 'Low' }), []).pass).toBe(false)
-
-    expect(
-      testDef('delayed-button').verify(
-        padState({ timerStarted: true, timerFinished: true, finishVisible: false }),
-        []
-      ).pass
-    ).toBe(true)
-    expect(
-      testDef('delayed-button').verify(padState({ timerStarted: true, timerFinished: false }), [])
-        .pass
-    ).toBe(false)
-
-    expect(
-      testDef('submit-form').verify(padState({ submitted: { name: 'Reins Test' } }), []).pass
-    ).toBe(true)
-    expect(
-      testDef('submit-form').verify(padState({ submitted: { name: 'Someone Else' } }), []).pass
-    ).toBe(false)
-    expect(testDef('submit-form').verify(padState({ submitted: null }), []).pass).toBe(false)
-  })
-
-  it('needs guide annotations and no click in the guide test', () => {
-    const guide = testDef('guide-annotate')
-    expect(guide.guide).toBe(true)
-    expect(guide.verify(padState(), [point, circle]).pass).toBe(true)
-    expect(guide.verify(padState(), [point]).pass).toBe(false)
-    expect(guide.verify(padState({ clicks: 1 }), [point, circle]).pass).toBe(false)
-    expect(guide.verify(padState({ notes: 'typed' }), [point, circle]).pass).toBe(false)
-  })
-
-  it('lists its metadata without the verify functions', () => {
-    const infos = realTestInfos()
-    expect(infos.length).toBe(REAL_TESTS.length)
-    expect(infos.every((info) => !('verify' in info))).toBe(true)
-    expect(infos.find((info) => info.id === 'guide-annotate')?.guide).toBe(true)
-    expect(infos.find((info) => info.id === 'click-button')?.guide).toBe(false)
-  })
-})
-
-class FakePad implements PadReader {
-  stateValue: PadState = padState()
-  focused = 0
-  resets = 0
-
-  async focus(): Promise<void> {
-    this.focused += 1
-  }
-
-  async reset(): Promise<void> {
-    this.resets += 1
-    this.stateValue = padState()
-  }
-
-  async state(): Promise<PadState> {
-    return this.stateValue
-  }
-}
-
-function fakeExecutor(pad: FakePad): Executor {
+function fakeExecutor(): Executor {
   const capability = async (): Promise<ExecutorCapability> => ({
     kind: 'x11',
     capture: 'fake',
@@ -142,120 +51,200 @@ function fakeExecutor(pad: FakePad): Executor {
   })
   return {
     id: 'fake',
-    label: 'fake pad desktop',
+    label: 'fake desktop',
     capability,
     reset: async () => undefined,
     screenshot: shot,
     elements: async () => [],
-    act: async (cmd: Command) => {
-      if (cmd.verb === 'click') pad.stateValue = { ...pad.stateValue, clicks: pad.stateValue.clicks + 1 }
-      if (cmd.verb === 'type') pad.stateValue = { ...pad.stateValue, notes: pad.stateValue.notes + cmd.text }
-      return { ok: true, note: `did ${cmd.verb}`, frameId: 1 }
-    },
+    act: async (cmd: Command) => ({ ok: true, note: `did ${cmd.verb}`, frameId: 1 }),
     snapshot: async () => ({}),
     describe: async () => '',
     stats: async () => ({ noChangeClicks: 0, interrupts: 0 })
   }
 }
 
-function scripted(text: string): Provider {
+/** A provider that behaves like a real one: planner, worker and verifier calls. */
+function providerWith(verifierLine: string): Provider {
   return {
-    id: 'mock',
-    label: 'scripted',
-    complete: async (_model: string, _opts: CompleteOptions) => ({
-      text,
-      usage: { input: 1, output: 1, cached: 0 }
-    }),
+    id: 'openrouter',
+    label: 'fake',
+    complete: async (_model: string, opts: CompleteOptions) => {
+      if (opts.system.includes('You are an independent verifier')) {
+        return { text: `${verifierLine}\n`, usage: { input: 1, output: 1, cached: 0 } }
+      }
+      if (opts.system.includes('You plan a computer-use task')) {
+        return { text: 'ITEM finish :: the goal is met on screen\n', usage: { input: 1, output: 1, cached: 0 } }
+      }
+      return { text: 'done "finished"\n', usage: { input: 1, output: 1, cached: 0 } }
+    },
     decide: async () => 'ask the user'
   }
 }
 
-describe('running the real-world tests', () => {
-  it('runs a test, checks the pad state and reports pass with events and logs', async () => {
+function mockProvider(): Provider {
+  return {
+    id: 'mock',
+    label: 'scripted',
+    complete: async () => ({ text: 'done "finished"\n', usage: { input: 1, output: 1, cached: 0 } }),
+    decide: async () => 'ask the user'
+  }
+}
+
+const customTest: RealTestDef = {
+  id: 't1',
+  title: 'A real task',
+  description: 'Custom real-world test.',
+  goal: 'Do the thing on the desktop',
+  maxSteps: 2
+}
+
+describe('the built-in real-world tests', () => {
+  it('are real desktop tasks judged by the AI verifier, not scripted checks', () => {
+    expect(BUILTIN_REAL_TESTS.length).toBeGreaterThanOrEqual(4)
+    const ids = new Set<string>()
+    for (const test of BUILTIN_REAL_TESTS) {
+      expect(test.id.trim()).not.toBe('')
+      expect(ids.has(test.id)).toBe(false)
+      ids.add(test.id)
+      expect(test.title.trim()).not.toBe('')
+      expect(test.goal.trim()).not.toBe('')
+      expect(test.maxSteps).toBeGreaterThanOrEqual(3)
+      expect(test.builtin).toBe(true)
+    }
+    const infos = realTestInfos(BUILTIN_REAL_TESTS)
+    expect(infos.every((info) => info.builtin && !('verify' in info))).toBe(true)
+  })
+})
+
+describe('running real-world tests with real AI', () => {
+  it('passes a test when the AI verifier says the screen shows it, and logs the verdict', async () => {
     clearLogs()
-    const pad = new FakePad()
     const events: RealTestEvent[] = []
     const run = await runRealTests({
-      choice: {
-        engine: 'openrouter',
-        apiKey: 'test',
-        localUrl: '',
-        fallback: false,
-        models,
-        localModels: models,
-        localVision: true
-      },
+      choice: choice(),
       models,
-      provider: scripted('click 10 10\ndone "clicked"\n'),
-      executor: fakeExecutor(pad),
-      pad,
-      ids: ['click-button'],
+      provider: providerWith('PASS goal :: the screen shows it'),
+      executor: fakeExecutor(),
+      tests: [customTest],
+      ids: ['t1'],
       onEvent: (event) => events.push(event)
     })
 
     expect(run.total).toBe(1)
     expect(run.passed).toBe(1)
-    expect(run.results[0]?.pass).toBe(true)
-    expect(run.results[0]?.evidence).toBe('clicks = 1 (expected 1)')
-    expect(run.results[0]?.steps).toBeGreaterThan(0)
-    expect(pad.focused).toBe(1)
-    expect(pad.resets).toBe(1)
+    const result = run.results[0]
+    expect(result?.pass).toBe(true)
+    expect(result?.status).toBe('done')
+    expect(result?.evidence).toContain('PASS goal')
+    expect(result?.verdict?.checks).toHaveLength(1)
+    expect(result?.verdict?.pass).toBe(true)
+    expect(result?.steps).toBeGreaterThan(0)
+    expect(result?.cost).toBeGreaterThanOrEqual(0)
     expect(events.map((event) => event.type)).toContain('started')
     expect(events.map((event) => event.type)).toContain('test-done')
     expect(events.map((event) => event.type)).toContain('finished')
-    expect(recentLogs(200).some((entry) => entry.message.includes('test click-button — PASS'))).toBe(
-      true
-    )
-  }, 20_000)
+    expect(recentLogs(200).some((entry) => entry.message.includes('test t1 — PASS'))).toBe(true)
+  }, 30_000)
 
-  it('fails a test when the pad state says the goal was not met', async () => {
+  it('fails a test when the AI verifier says the goal was not met', async () => {
     clearLogs()
-    const pad = new FakePad()
     const run = await runRealTests({
-      choice: {
-        engine: 'openrouter',
-        apiKey: 'test',
-        localUrl: '',
-        fallback: false,
-        models,
-        localModels: models,
-        localVision: true
-      },
+      choice: choice(),
       models,
-      provider: scripted('done "all done"\n'),
-      executor: fakeExecutor(pad),
-      pad,
-      ids: ['click-button']
+      provider: providerWith('FAIL goal :: the screen does not show it'),
+      executor: fakeExecutor(),
+      tests: [customTest],
+      ids: ['t1']
     })
 
     expect(run.total).toBe(1)
     expect(run.passed).toBe(0)
-    expect(run.results[0]?.pass).toBe(false)
-    expect(run.results[0]?.evidence).toBe('clicks = 0 (expected 1)')
-    expect(recentLogs(200).some((entry) => entry.message.includes('test click-button — FAIL'))).toBe(
-      true
-    )
-  }, 20_000)
+    const result = run.results[0]
+    expect(result?.pass).toBe(false)
+    expect(result?.status).toBe('failed')
+    expect(result?.evidence).toContain('FAIL goal')
+    expect(recentLogs(200).some((entry) => entry.message.includes('test t1 — FAIL'))).toBe(true)
+  }, 30_000)
 
-  it('refuses an unknown selection', async () => {
-    const pad = new FakePad()
+  it('records a test as unverified, not passed, when no verifier runs', async () => {
+    const run = await runRealTests({
+      choice: choice(),
+      models,
+      provider: mockProvider(),
+      executor: fakeExecutor(),
+      tests: [customTest],
+      ids: ['t1']
+    })
+
+    expect(run.passed).toBe(0)
+    const result = run.results[0]
+    expect(result?.pass).toBe(false)
+    expect(result?.status).toBe('unverified')
+    expect(result?.evidence).toMatch(/No verifier ran/)
+  }, 30_000)
+
+  it('runs every available test when no ids are given and refuses an unknown id', async () => {
+    const second: RealTestDef = { ...customTest, id: 't2', title: 'Second task' }
+    const run = await runRealTests({
+      choice: choice(),
+      models,
+      provider: providerWith('PASS goal :: ok'),
+      executor: fakeExecutor(),
+      tests: [customTest, second]
+    })
+    expect(run.total).toBe(2)
+    expect(run.passed).toBe(2)
+
     await expect(
       runRealTests({
-        choice: {
-          engine: 'openrouter',
-          apiKey: 'test',
-          localUrl: '',
-          fallback: false,
-          models,
-          localModels: models,
-          localVision: true
-        },
+        choice: choice(),
         models,
-        provider: scripted('done "x"\n'),
-        executor: fakeExecutor(pad),
-        pad,
+        provider: providerWith('PASS goal :: ok'),
+        executor: fakeExecutor(),
+        tests: [customTest],
         ids: ['does-not-exist']
       })
     ).rejects.toThrow(/No real-world test matches/)
+  }, 30_000)
+})
+
+describe('custom real-world tests on disk', () => {
+  it('adds, lists, persists and removes a custom test', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'reins-tests-'))
+    const file = join(dir, 'real-tests.json')
+    const saved = process.env['REINS_REAL_TESTS_FILE']
+    process.env['REINS_REAL_TESTS_FILE'] = file
+    try {
+      expect(await loadCustomTests()).toEqual([])
+
+      const added = await addCustomTest({
+        title: '',
+        goal: 'Open the calculator and compute 21 × 2',
+        maxSteps: 12
+      })
+      expect(added.id.startsWith('custom-')).toBe(true)
+      expect(added.title).toBe('Open the calculator and compute 21 × 2')
+      expect(added.maxSteps).toBe(12)
+      expect(added.builtin).toBeUndefined()
+
+      const custom = await loadCustomTests()
+      expect(custom.map((test) => test.id)).toEqual([added.id])
+      const all = await allRealTests()
+      expect(all.length).toBe(BUILTIN_REAL_TESTS.length + 1)
+      expect(all.some((test) => test.id === added.id)).toBe(true)
+
+      const raw = JSON.parse(await readFile(file, 'utf8')) as unknown[]
+      expect(raw).toHaveLength(1)
+
+      expect(await removeCustomTest(added.id)).toBe(true)
+      expect(await removeCustomTest(added.id)).toBe(false)
+      expect(await loadCustomTests()).toEqual([])
+
+      await expect(addCustomTest({ goal: '   ' })).rejects.toThrow(/needs a goal/)
+    } finally {
+      if (saved === undefined) delete process.env['REINS_REAL_TESTS_FILE']
+      else process.env['REINS_REAL_TESTS_FILE'] = saved
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

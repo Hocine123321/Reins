@@ -11,7 +11,7 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
-import type { RealTestEvent, RealTestInfo, RealTestStart } from '../product/real-tests'
+import type { RealTestEvent, RealTestInfo, RealTestInput, RealTestStart } from '../product/real-tests'
 import type { LogEntry } from '../shared/log'
 import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
 
@@ -91,6 +91,9 @@ const api = {
     }
   },
   realTestsList: (): Promise<RealTestInfo[]> => ipcRenderer.invoke('realtests:list'),
+  realTestsAdd: (input: RealTestInput): Promise<RealTestInfo[]> =>
+    ipcRenderer.invoke('realtests:add', input),
+  realTestsRemove: (id: string): Promise<RealTestInfo[]> => ipcRenderer.invoke('realtests:remove', id),
   realTestsCapability: (): Promise<ExecutorCapability> => ipcRenderer.invoke('realtests:capability'),
   realTestsStart: (choice: BrainChoice, ids?: string[]): Promise<RealTestStart> =>
     ipcRenderer.invoke('realtests:start', choice, ids),

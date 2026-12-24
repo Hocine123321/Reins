@@ -34,8 +34,7 @@ export default defineConfig({
         input: {
           index: resolve(root, 'src/renderer/index.html'),
           mission: resolve(root, 'src/renderer/mission.html'),
-          overlay: resolve(root, 'src/renderer/overlay.html'),
-          selftest: resolve(root, 'src/renderer/selftest.html')
+          overlay: resolve(root, 'src/renderer/overlay.html')
         }
       }
     }

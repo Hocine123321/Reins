@@ -26,10 +26,14 @@ import { listMissions, loadMission, saveMission } from '../product/store'
 import { nativeDesktop } from './desktop'
 import { missionNotice, shouldNotify, type MissionEnd } from './notify'
 import { Overlay } from './overlay'
-import { REAL_TESTS, realTestInfos, runRealTests, type RealTestEvent } from '../product/real-tests'
+import { realTestInfos, runRealTests, type RealTestEvent } from '../product/real-tests'
 import { log, recentLogs, subscribeLogs } from '../shared/log'
 import { installFileLog, logDir, logFileFor } from './log'
-import { TestPad } from './testpad'
+import {
+  addCustomTest,
+  allRealTests,
+  removeCustomTest
+} from './real-tests-store'
 import {
   parseReleaseAssets,
   parseReleaseSha,
@@ -431,7 +435,6 @@ let missionControl: { stop: boolean; paused: boolean } | null = null
 let pendingConfirm: ((ok: boolean) => void) | null = null
 let realTestControl: { stop: boolean } | null = null
 const overlay = new Overlay()
-const testPad = new TestPad()
 
 function sendMission(webContents: WebContents, event: MissionEvent): void {
   if (!webContents.isDestroyed()) webContents.send('mission:event', event)
@@ -593,7 +596,17 @@ ipcMain.handle('mission:confirm', async (_event, ok: boolean) => {
 
 // ---- the built-in real-world tests ----
 
-ipcMain.handle('realtests:list', async () => realTestInfos())
+ipcMain.handle('realtests:list', async () => realTestInfos(await allRealTests()))
+
+ipcMain.handle('realtests:add', async (_event, input: { title?: string; description?: string; goal: string; maxSteps?: number }) => {
+  await addCustomTest(input)
+  return realTestInfos(await allRealTests())
+})
+
+ipcMain.handle('realtests:remove', async (_event, id: string) => {
+  await removeCustomTest(id)
+  return realTestInfos(await allRealTests())
+})
 
 ipcMain.handle('realtests:capability', async () => {
   const executor = nativeExecutor()
@@ -625,8 +638,9 @@ ipcMain.handle('realtests:start', async (event, choice: BrainChoice, ids?: strin
     )
   }
 
+  const tests = await allRealTests()
   const wanted = ids !== undefined && ids.length > 0 ? new Set(ids) : null
-  const selected = REAL_TESTS.filter((test) => wanted === null || wanted.has(test.id))
+  const selected = tests.filter((test) => wanted === null || wanted.has(test.id))
   if (selected.length === 0) {
     executor.stop?.()
     throw new Error('No real-world test matches the selected ids.')
@@ -654,15 +668,13 @@ ipcMain.handle('realtests:start', async (event, choice: BrainChoice, ids?: strin
         models,
         provider: brainProvider(choice),
         executor,
-        pad: testPad,
+        tests,
         ids: selectedIds,
         shouldStop: () => control.stop,
         confirm: async (question) => {
           log('info', 'realtests', 'review pause', { question })
           return true
         },
-        onAnnotate: (cmd, width, height) => overlay.annotate(cmd, width, height),
-        onOverlayClear: () => overlay.clear(),
         onEvent: send
       })
     } catch (err) {
@@ -675,7 +687,6 @@ ipcMain.handle('realtests:start', async (event, choice: BrainChoice, ids?: strin
     } finally {
       realTestControl = null
       executor.stop?.()
-      testPad.release()
       overlay.clear()
     }
   })()
@@ -725,7 +736,6 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   log('info', 'app', 'quitting')
-  testPad.close()
   overlay.close()
   windows.stop()
   macos.stop()
