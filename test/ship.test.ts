@@ -3,7 +3,7 @@ import { nativeDesktop } from '../src/main/desktop'
 import {
   formatBytes,
   parseReleaseAssets,
-  parseReleaseSha,
+  parseReleaseVersion,
   pickAsset,
   updateState
 } from '../src/main/updates'
@@ -19,30 +19,31 @@ describe('the first-run desktop', () => {
 })
 
 describe('the update check', () => {
-  it('reads the commit the release notes name', () => {
-    expect(parseReleaseSha('Built from `abc1234` on `main`.')).toBe('abc1234')
-    expect(
-      parseReleaseSha('Built from `0123456789abcdef0123456789abcdef01234567` on `main`.')
-    ).toBe('0123456789abcdef0123456789abcdef01234567')
-    expect(parseReleaseSha('no commit here')).toBeNull()
+  it('reads the version the release tag names', () => {
+    expect(parseReleaseVersion({ tag_name: 'v0.1.63' })).toBe('0.1.63')
+    expect(parseReleaseVersion({ tag_name: '0.1.64' })).toBe('0.1.64')
+    expect(parseReleaseVersion({ tag_name: 'latest' })).toBeNull()
+    expect(parseReleaseVersion({})).toBeNull()
   })
 
-  it('compares the release commit with the build commit', () => {
-    expect(updateState('abc1234', 'abc1234')).toEqual({
+  it('compares the release version with the build version', () => {
+    expect(updateState('0.1.63', '0.1.63')).toEqual({
       state: 'current',
-      current: 'abc1234',
-      latest: 'abc1234'
+      current: '0.1.63',
+      latest: '0.1.63'
     })
-    // A short build commit is the prefix of the release's full one.
-    expect(updateState('abc1234', 'abc1234def5678').state).toBe('current')
-    expect(updateState('abc1234', 'def5678')).toEqual({
+    expect(updateState('0.1.63', '0.1.64')).toEqual({
       state: 'available',
-      current: 'abc1234',
-      latest: 'def5678'
+      current: '0.1.63',
+      latest: '0.1.64'
     })
-    expect(updateState('dev', 'abc1234').state).toBe('dev')
-    expect(updateState('abc1234', null).state).toBe('unknown')
-    expect(updateState('abc1234', null).detail).toMatch(/name no build/)
+    // Versions compare by number per part, not as text.
+    expect(updateState('0.1.9', '0.1.10').state).toBe('available')
+    expect(updateState('0.1.10', '0.1.9').state).toBe('current')
+    expect(updateState('dev', '0.1.64').state).toBe('dev')
+    expect(updateState('0.1.63', null).state).toBe('unknown')
+    expect(updateState('0.1.63', null).detail).toMatch(/name no version/)
+    expect(updateState('not-a-version', '0.1.64').state).toBe('unknown')
   })
 
   it('picks the installer asset for each platform and architecture', () => {

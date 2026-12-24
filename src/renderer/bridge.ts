@@ -85,7 +85,7 @@ export interface ReinsBridge {
   onRealTestEvent: (callback: (event: RealTestEvent) => void) => () => void
   /** The desktop this machine has — where the first-run screen starts. */
   nativeDesktop: () => Promise<DesktopId>
-  /** The update check, against the rolling release's notes. */
+  /** The update check, against the latest release's version. */
   checkUpdate: () => Promise<UpdateState>
   /** Download the release's installer for this platform and open it with the system. */
   downloadUpdate: () => Promise<UpdateDownload>

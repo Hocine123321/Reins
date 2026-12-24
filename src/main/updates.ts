@@ -1,23 +1,27 @@
+import { compareVersions, formatVersion, parseVersion } from '../shared/version'
+
 /**
  * The update check.
  *
- * The rolling release holds the newest build under the tag `latest`, and its
- * notes say which commit it was built from. The app knows the commit it was
- * built from — the build stamps it in — so "is there an update" is a string
- * comparison: no version numbers to bump, no lockfile to keep in step.
+ * Every release is versioned: its tag is `v<major>.<minor>.<patch>` and the
+ * app knows the version it was built as (CI stamps it into package.json
+ * before packaging). "Is there an update" compares the newest release's
+ * version with this build's — no separate manifest and nothing to bump by
+ * hand. Each release keeps its own tag and installer names, so an older
+ * version stays distinguishable and downloadable.
  *
- * This is a check and a hand-off: one click asks the release for its assets,
- * downloads the installer for this platform and architecture into Downloads,
- * and opens it with the system when it arrives. Installing over the running
- * app is still the platform installer's job; electron-updater is the upgrade
- * if that should be one click and a restart instead.
+ * This is a check and a hand-off: one click asks the latest release for its
+ * assets, downloads the installer for this platform and architecture into
+ * Downloads, and opens it with the system when it arrives. Installing over the
+ * running app is still the platform installer's job; electron-updater is the
+ * upgrade if that should be one click and a restart instead.
  */
 export interface UpdateState {
-  /** 'dev' is a build without a commit (run from source); 'unknown' is a check that failed. */
+  /** 'dev' is a build from source; 'unknown' is a check that failed or could not be read. */
   state: 'current' | 'available' | 'dev' | 'unknown'
-  /** The commit this build was made from. */
+  /** The version this build is (from the packaged app). */
   current: string
-  /** The commit the release was built from, when the release named one. */
+  /** The newest release's version, when the release names one. */
   latest?: string
   /** The release page, when the check reached it. */
   url?: string
@@ -25,22 +29,27 @@ export interface UpdateState {
   detail?: string
 }
 
-/** The commit a release's notes name: "Built from `<sha>` on `<branch>`." */
-const BUILT_FROM = /Built from\s+`([0-9a-f]{7,40})`/i
-
-export function parseReleaseSha(body: string): string | null {
-  const match = BUILT_FROM.exec(body)
-  return match?.[1] ?? null
+/** The version a GitHub release names in its tag: `v0.1.63` → `0.1.63`. */
+export function parseReleaseVersion(json: Record<string, unknown>): string | null {
+  const tag = typeof json['tag_name'] === 'string' ? json['tag_name'] : ''
+  const parsed = parseVersion(tag)
+  return parsed === null ? null : formatVersion(parsed)
 }
 
-/** Compare the commit a release was built from with the one this build was made from. */
+/** Compare the newest release's version with the one this build is. */
 export function updateState(current: string, latest: string | null): UpdateState {
   if (current === 'dev') return { state: 'dev', current }
-  if (latest === null) return { state: 'unknown', current, detail: 'the release notes name no build' }
-  if (latest === current || latest.startsWith(current) || current.startsWith(latest)) {
-    return { state: 'current', current, latest }
+  if (latest === null) return { state: 'unknown', current, detail: 'the latest release names no version' }
+  const comparison = compareVersions(latest, current)
+  if (comparison === null) {
+    return {
+      state: 'unknown',
+      current,
+      detail: `could not compare this build (${current}) with the release (${latest})`
+    }
   }
-  return { state: 'available', current, latest }
+  if (comparison > 0) return { state: 'available', current, latest }
+  return { state: 'current', current, latest }
 }
 
 /** One downloadable file on a release: its name, its URL on GitHub, and its size when known. */
@@ -92,9 +101,9 @@ export function parseReleaseAssets(json: Record<string, unknown>): ReleaseAsset[
  * `.AppImage` on Linux. Null when the release carries none of them.
  */
 export function pickAsset(assets: ReleaseAsset[], platform: string, arch: string): ReleaseAsset | null {
-  // The rolling release may still carry files from before the rename; the
-  // Reins-named ones are the build this app is. Only if none exist do we fall
-  // back to whatever installer the release has.
+  // A release may still carry files from before the rename; the Reins-named
+  // ones are the build this app is. Only if none exist do we fall back to
+  // whatever installer the release has.
   const renamed = assets.filter((asset) => asset.name.toLowerCase().startsWith('reins-'))
   const pool = renamed.length > 0 ? renamed : assets
   if (platform === 'win32') {

@@ -36,7 +36,7 @@ import {
 } from './real-tests-store'
 import {
   parseReleaseAssets,
-  parseReleaseSha,
+  parseReleaseVersion,
   pickAsset,
   updateState,
   type UpdateDownload,
@@ -55,8 +55,8 @@ function buildSha(): string {
   return typeof __BUILD_SHA__ === 'string' ? __BUILD_SHA__ : 'dev'
 }
 
-const RELEASE_PAGE = 'https://github.com/Hocine123321/Reins/releases/tag/latest'
-const RELEASE_API = 'https://api.github.com/repos/Hocine123321/Reins/releases/tags/latest'
+const RELEASE_PAGE = 'https://github.com/Hocine123321/Reins/releases/latest'
+const RELEASE_API = 'https://api.github.com/repos/Hocine123321/Reins/releases/latest'
 
 const isSmokeTest = process.argv.includes('--smoke')
 
@@ -309,12 +309,13 @@ ipcMain.handle('logs:open', async () => {
 // The desktop this machine has — what the first-run screen starts on.
 ipcMain.handle('desktop:native', async (): Promise<DesktopId> => nativeDesktop())
 
-// The update check: the rolling release's notes name the commit it was built
-// from, and this build's commit is stamped in. A check and a hand-off — the
-// release page opens for the installer; nothing replaces a running app.
+// The update check: every release carries its own version in its tag, and the
+// app knows the version it was built as. A check and a hand-off — the release
+// page opens for the installer; nothing replaces a running app.
 ipcMain.handle('updates:check', async (): Promise<UpdateState> => {
-  const current = buildSha()
-  if (current === 'dev') return { state: 'dev', current }
+  const current = app.getVersion()
+  const sha = buildSha()
+  if (sha === 'dev') return { state: 'dev', current }
   try {
     const res = await fetch(RELEASE_API, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Reins' }
@@ -324,11 +325,10 @@ ipcMain.handle('updates:check', async (): Promise<UpdateState> => {
       return { state: 'unknown', current, detail: `GitHub answered ${res.status}` }
     }
     const json = (await res.json()) as Record<string, unknown>
-    const body = typeof json['body'] === 'string' ? json['body'] : ''
     const url = typeof json['html_url'] === 'string' ? json['html_url'] : RELEASE_PAGE
-    const latest = parseReleaseSha(body)
+    const latest = parseReleaseVersion(json)
     const next = updateState(current, latest)
-    log('info', 'updates', 'check', { state: next.state, current, latest: latest ?? null })
+    log('info', 'updates', 'check', { state: next.state, current, latest: latest ?? null, build: sha })
     return { ...next, ...(next.state === 'current' || next.state === 'available' ? { url } : {}) }
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err)

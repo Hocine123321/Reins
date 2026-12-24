@@ -178,7 +178,7 @@ export function App(): React.ReactElement {
   useEffect(() => {
     // The first-run screen starts on the desktop this machine has, with the
     // OpenRouter brain selected so it asks for the key, and the update check
-    // asks the rolling release whether it is the same build.
+    // asks the latest release which version it is.
     if (!onboarded) setEngine('openrouter')
     let alive = true
     void window.reins

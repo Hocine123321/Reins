@@ -67,7 +67,8 @@ export function UpdateLine({
   if (update.state === 'available') {
     return (
       <>
-        A newer build is on the release page (<span className="mono">{update.latest?.slice(0, 7)}</span>) —{' '}
+        Version <span className="mono">{update.latest}</span> is on the release page (you have{' '}
+        <span className="mono">{update.current}</span>) —{' '}
         <button className="ghost" onClick={onDownload}>
           download and open
         </button>{' '}
@@ -84,5 +85,5 @@ export function UpdateLine({
   if (update.state === 'unknown') {
     return <>The update check did not answer: {update.detail ?? 'unknown reason'}.</>
   }
-  return <>This is the latest build ({update.current.slice(0, 7)}).</>
+  return <>This is the latest version ({update.current}).</>
 }

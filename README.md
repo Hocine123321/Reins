@@ -28,32 +28,23 @@ That artifact is the first real answer: baseline and harness side by side, per t
 
 ### 2. The app itself
 
-Every push to `main` publishes a rolling build to the **[latest release](https://github.com/Hocine123321/Reins/releases/tag/latest)**, which needs no login to download:
+Every push to `main` publishes its own **versioned release** to the **[Releases tab](https://github.com/Hocine123321/Reins/releases)**, marked Latest. Each build gets a semantic version — `major.minor.<CI run number>`, e.g. `v0.1.63` — and the tag, the release title and every installer name carry it, so old and new builds never look alike and every older release stays downloadable:
 
-```bash
-# Linux — AppImage or .deb
-wget https://github.com/Hocine123321/Reins/releases/latest/download/Reins-0.1.0-x86_64.AppImage
-chmod +x Reins-0.1.0-x86_64.AppImage
-./Reins-0.1.0-x86_64.AppImage
-
-# or, Debian/Ubuntu
-wget https://github.com/Hocine123321/Reins/releases/latest/download/Reins-0.1.0-amd64.deb
-sudo apt install ./Reins-0.1.0-amd64.deb
-
-# Windows (x64)
-wget https://github.com/Hocine123321/Reins/releases/latest/download/Reins-0.1.0-x64.exe
-
-# macOS (Apple silicon; also Reins-0.1.0-x64.dmg)
-wget https://github.com/Hocine123321/Reins/releases/latest/download/Reins-0.1.0-arm64.dmg
+```
+Reins-<version>-x86_64.AppImage   Linux
+Reins-<version>-amd64.deb         Linux (Debian/Ubuntu)
+Reins-<version>-x64.exe           Windows x64
+Reins-<version>-arm64.dmg         macOS (Apple silicon)
+Reins-<version>-x64.dmg           macOS (Intel)
 ```
 
-The installers are attached to the release as plain files — not zipped, and no login needed. The CI run does not keep its own copy.
+Open the newest release and pick the file for your machine — the installers are attached as plain files, not zipped, and need no login. The major and minor come from `version` in package.json: raise it to `0.2.0` (or `1.0.0`) to start a new series; CI fills the patch with the workflow run number on every build, so two builds never share a version.
 
 **The installers are unsigned until the signing secrets are added.** CI builds the Windows `.exe` and the macOS `.dmg`s on their own runners but has no certificate: Windows SmartScreen may say "More info → Run anyway", and on macOS a downloaded app opens with right-click → Open (or System Settings → Privacy & Security → Open Anyway). To sign them, add `CSC_LINK` and `CSC_KEY_PASSWORD` as repository secrets — electron-builder picks them up; notarization on macOS needs `notarize: true` and the Apple ID secrets on top.
 
 **The first run is one screen.** The brain (a key, a local endpoint, or the mock), the desktop (started on the one this machine has), its capability report — every permission it is missing, in plain words, with a button to the macOS panes — and one sentence of privacy: the screen, and the key if one was given, go only to the brain you chose. "Run the first task" runs T01 on that desktop; "Skip" opens the tabs. The onboarding mark stays in `localStorage`; missions, logs and custom real tests live under `~/.reins`; the key stays in memory.
 
-**The update notice** asks the rolling release for the commit its notes name and compares it with the commit stamped into the build — the app says "this is the latest build", or names the newer one. **Download and open** is one click: it asks the release for its assets, picks the installer for this platform and architecture — the `.exe` on Windows, the `.dmg` built for this Mac's architecture, the `.AppImage` on Linux — downloads it into the Downloads folder while the line shows the bytes that have arrived, and opens it with the system when it arrives (an AppImage is made executable first). A failed download says why in the same line, with **try again** and the release page one click away. The installer still does the replacing — the app never overwrites itself.
+**The update notice** asks GitHub for the newest release and compares the version in its tag with the version this build reports — the app says "this is the latest version (0.1.63)", or names the newer version and the one you have. **Download and open** is one click: it asks that latest release for its assets, picks the installer for this platform and architecture — the `.exe` on Windows, the `.dmg` built for this Mac's architecture, the `.AppImage` on Linux — downloads it into the Downloads folder while the line shows the bytes that have arrived, and opens it with the system when it arrives (an AppImage is made executable first). A failed download says why in the same line, with **try again** and the release page one click away. The installer still does the replacing — the app never overwrites itself.
 
 The `Electron launches` job already proves the window reaches `did-finish-load` under `xvfb`, so a green run there means the app starts. It runs on Linux only; the Windows and macOS packages are built, not launched, in CI.
 
@@ -197,7 +188,7 @@ Drawn from the ways long-horizon computer-use agents actually fail, not from the
 
 **The Windows executor captures with GDI, not `Windows.Graphics.Capture`, and has not been run on a Windows desktop from here.** `Windows.Graphics.Capture` has no route from a stock PowerShell without WinRT and D3D11 interop in a compiled helper, so the executor takes the frame through GDI's `CopyFromScreen` (made per-monitor DPI aware first, so the frame, the screen bounds and `SendInput` share physical pixels) and the capability report says GDI — `Windows.Graphics.Capture` is the upgrade if GDI returns black frames on hardware-accelerated content. **The helper process is long-lived now**, answering JSON lines for probe, capture, input, idle and elements; the C# helper is compiled once and cached by source hash. UI Automation is read from the desktop's top-level windows (capped at 70 named, on-screen controls) and the element tree is a convenience, not a guarantee: an app that exposes nothing to UIA still works from pixels. Input reaches the signed-in session's desktop only — a UAC prompt or an elevated window ignores `SendInput` — and the frame spans the whole virtual screen, every monitor, with its origin at the virtual screen's top-left corner, which is where the model's coordinates are measured from. The platform, session, PowerShell, capture, input, idle and element checks are unit-tested through a fake PowerShell daemon; the real Win32 calls (`SendInput`, `CopyFromScreen`, the DPI context, UIA) are what the first run on Windows proves.
 
-**The installers are unsigned, and the update check does not install anything.** CI builds the Windows and macOS packages on their own runners and attaches them to the rolling release, but no certificate is in the repository yet — SmartScreen and Gatekeeper will warn, and the README says so rather than calling the builds signed. The update check compares commit stamps, and **download and open** saves the installer into Downloads and hands it to the system; the installer still does the replacing over the running app — the app never installs or overwrites itself. The first-run screen's "Run the first task" is a lab run: it runs T01 in both modes — the naive baseline first — on the desktop you chose, and a lab run has no confirmation prompt (that rule is the mission window's). On the fixture nothing on this machine is touched; on a real desktop the agent will click and type on it. "Onboarded" stays in `localStorage`; missions, logs and custom real tests live under `~/.reins`, and the key stays in memory. None of this has been run on a fresh machine from here — that is what the exit criterion measures.
+**The installers are unsigned, and the update check does not install anything.** CI builds the Windows and macOS packages on their own runners and publishes them in a versioned release, but no certificate is in the repository yet — SmartScreen and Gatekeeper will warn, and the README says so rather than calling the builds signed. The update check compares version numbers, and **download and open** saves the installer into Downloads and hands it to the system; the installer still does the replacing over the running app — the app never installs or overwrites itself. The first-run screen's "Run the first task" is a lab run: it runs T01 in both modes — the naive baseline first — on the desktop you chose, and a lab run has no confirmation prompt (that rule is the mission window's). On the fixture nothing on this machine is touched; on a real desktop the agent will click and type on it. "Onboarded" stays in `localStorage`; missions, logs and custom real tests live under `~/.reins`, and the key stays in memory. None of this has been run on a fresh machine from here — that is what the exit criterion measures.
 
 ## Layout
 
@@ -213,7 +204,7 @@ src/main/windows/       the PowerShell helper daemon: probe, capture, input, idl
 src/main/macos/         the JXA helper daemon: probe, mouse, chords, idle, AX elements
 src/main/input.ts       the chords and input calls the two desktop executors share
 src/main/desktop.ts     the desktop this machine has (the first-run default)
-src/main/updates.ts     the update check against the rolling release's commit
+src/main/updates.ts     the update check against the latest release's version
 src/main/wayland/       the xdg-desktop-portal screen cast and its executor
 src/agent/         runtime (harness), baseline, verifier
 src/providers/     local (OpenAI-compatible), mock, OpenRouter, capability router
@@ -225,6 +216,7 @@ src/renderer/views/     Welcome (first run), Lab, Run, Results, Ledger, Telemetr
 src/renderer/product/   the mission window, the Brain/Routing and Desktop cards, LogView
 src/renderer/overlay.tsx the overlay canvas (SVG annotations over a transparent window)
 scripts/score.ts   headless scorer, used by CI
+scripts/version.ts stamps each CI build's version into package.json
 scripts/mission.ts the mission console
 scripts/osworld.ts the OSWorld 2.1 benchmark adapter
 ```
@@ -236,7 +228,7 @@ scripts/osworld.ts the OSWorld 2.1 benchmark adapter
 1. typecheck and unit test;
 2. score the suite headless, **twice**, and fail if the digest moves;
 3. launch Electron under `xvfb` to prove the app actually starts;
-4. package the Linux `AppImage` and `.deb`, the Windows NSIS `.exe` and the macOS `.dmg`/`.zip`, and attach all three to the rolling `latest` release.
+4. package the Linux `AppImage` and `.deb`, the Windows NSIS `.exe` and the macOS `.dmg`/`.zip`, and publish them in a versioned release tagged `v<version>` (major.minor.<CI run number>), marked Latest.
 
 ```bash
 pnpm typecheck
