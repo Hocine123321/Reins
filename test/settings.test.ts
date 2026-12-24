@@ -19,17 +19,22 @@ import {
 } from '../src/main/settings-store'
 
 describe('Product settings', () => {
-  it('starts in Product mode with OpenRouter defaults and no onboarding yet', () => {
+  it('starts in Product mode with OpenRouter defaults, system theme and no onboarding yet', () => {
     expect(DEFAULT_PRODUCT_SETTINGS.mode).toBe('product')
+    expect(DEFAULT_PRODUCT_SETTINGS.theme).toBe('system')
     expect(DEFAULT_PRODUCT_SETTINGS.productOnboarded).toBe(false)
     expect(normalizeSettings(undefined)).toEqual(DEFAULT_PRODUCT_SETTINGS)
     expect(normalizeSettings('nonsense')).toEqual(DEFAULT_PRODUCT_SETTINGS)
     expect(normalizeSettings({ mode: 'something-else' }).mode).toBe('product')
+    expect(normalizeSettings({ theme: 'light' }).theme).toBe('light')
+    expect(normalizeSettings({ theme: 'dark' }).theme).toBe('dark')
+    expect(normalizeSettings({ theme: 'neon' }).theme).toBe('system')
   })
 
   it('reads partial and invalid values into a complete shape', () => {
     const next = normalizeSettings({
       mode: 'lab',
+      theme: 'dark',
       productOnboarded: true,
       brain: {
         engine: 'local',
@@ -39,6 +44,7 @@ describe('Product settings', () => {
       }
     })
     expect(next.mode).toBe('lab')
+    expect(next.theme).toBe('dark')
     expect(next.productOnboarded).toBe(true)
     expect(next.brain.engine).toBe('local')
     expect(next.brain.fallback).toBe(false)
@@ -60,10 +66,12 @@ describe('Product settings', () => {
 
   it('merges a patch without letting it change the mode', () => {
     const next = mergeSettingsPatch(DEFAULT_PRODUCT_SETTINGS, {
+      theme: 'dark',
       productOnboarded: true,
       brain: { fallback: true, localUrl: 'http://localhost:8000/v1' }
     })
     expect(next.mode).toBe('product')
+    expect(next.theme).toBe('dark')
     expect(next.productOnboarded).toBe(true)
     expect(next.brain.fallback).toBe(true)
     expect(next.brain.localUrl).toBe('http://localhost:8000/v1')

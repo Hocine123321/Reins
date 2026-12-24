@@ -2,6 +2,7 @@ import {
   app,
   BrowserWindow,
   ipcMain,
+  nativeTheme,
   Notification,
   powerMonitor,
   safeStorage,
@@ -31,7 +32,8 @@ import {
   type AppMode,
   type ProductSettings,
   type SettingsPatch,
-  type SettingsSnapshot
+  type SettingsSnapshot,
+  type ThemeSource
 } from '../product/settings'
 import { loadEncryptedKey, loadSettings, saveEncryptedKey, saveSettings } from './settings-store'
 import { nativeDesktop } from './desktop'
@@ -127,6 +129,19 @@ function loadMode(mode: AppMode): Promise<void> {
 }
 
 /** Open the one app window in the given mode (Product by default). */
+/** The window background matches the active Material surface, so no dark flash on a light theme. */
+function windowBackground(): string {
+  return nativeTheme.shouldUseDarkColors ? '#121316' : '#F9F9FF'
+}
+
+function applyTheme(source: ThemeSource): void {
+  nativeTheme.themeSource = source
+  const background = windowBackground()
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.setBackgroundColor(background)
+  }
+}
+
 function createWindow(mode: AppMode = currentMode): void {
   const product = mode === 'product'
   window = new BrowserWindow({
@@ -135,7 +150,7 @@ function createWindow(mode: AppMode = currentMode): void {
     minWidth: product ? 960 : 1000,
     minHeight: product ? 640 : 700,
     show: !isSmokeTest,
-    backgroundColor: '#000000',
+    backgroundColor: windowBackground(),
     title: product ? 'Reins' : 'Reins — Lab',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -301,6 +316,7 @@ async function initProductSettings(): Promise<void> {
     })
   }
   currentMode = productSettings.mode
+  applyTheme(productSettings.theme)
   apiKey = ''
   keyStored = false
   const encrypted = await loadEncryptedKey().catch(() => null)
@@ -380,12 +396,27 @@ ipcMain.handle('settings:get', async (): Promise<SettingsSnapshot> => ({
 ipcMain.handle('settings:update', async (_event, patch: SettingsPatch): Promise<ProductSettings> => {
   const next = mergeSettingsPatch(productSettings, patch ?? {})
   productSettings = await saveSettings(next)
+  if (productSettings.theme !== nativeTheme.themeSource) applyTheme(productSettings.theme)
   return productSettings
 })
 
 ipcMain.handle('settings:setKey', async (_event, value: string): Promise<{ stored: boolean }> => {
   const stored = await persistKey(typeof value === 'string' ? value : '')
   return { stored }
+})
+
+ipcMain.handle('theme:get', async (): Promise<{ source: ThemeSource; dark: boolean }> => ({
+  source: productSettings.theme,
+  dark: nativeTheme.shouldUseDarkColors
+}))
+
+ipcMain.handle('theme:set', async (_event, next: ThemeSource): Promise<{ source: ThemeSource; dark: boolean }> => {
+  const source: ThemeSource = next === 'light' || next === 'dark' ? next : 'system'
+  productSettings = await saveSettings({ ...productSettings, theme: source })
+  applyTheme(source)
+  const dark = nativeTheme.shouldUseDarkColors
+  log('info', 'theme', 'set', { source, dark })
+  return { source, dark }
 })
 
 ipcMain.handle('app:version', async () => app.getVersion())
@@ -836,7 +867,7 @@ async function runSmokeCheck(): Promise<void> {
   try {
     await lastLoad
     const productSurface = (await window?.webContents.executeJavaScript(
-      "typeof window.reins === 'object' && typeof window.reins.switchMode === 'function'",
+      "typeof window.reins === 'object' && typeof window.reins.switchMode === 'function' && typeof window.reins.getTheme === 'function' && typeof window.reins.setTheme === 'function'",
       true
     )) as unknown
     const capability = await x11.capability()
@@ -863,10 +894,20 @@ app.whenReady().then(async () => {
     arch: process.arch,
     build: buildSha(),
     mode: startMode,
+    theme: productSettings.theme,
     keyStored,
     logFile: logFileFor(Date.now())
   })
   createWindow(startMode)
+
+  // The OS theme can change while a forced theme is not set; keep the window
+  // backing colour in step.
+  nativeTheme.on('updated', () => {
+    const background = windowBackground()
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.setBackgroundColor(background)
+    }
+  })
 
   // A suspend kills the PipeWire stream. On resume the stream is dropped so the
   // next frame asks the portal again, instead of showing a frozen frame and

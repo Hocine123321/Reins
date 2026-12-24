@@ -7,10 +7,14 @@ import type { BrainChoice, BrainEngine } from './brain'
  */
 export type AppMode = 'product' | 'lab'
 
+/** The colour theme: follow the OS, or force light or dark. */
+export type ThemeSource = 'system' | 'light' | 'dark'
+
 /**
  * The settings Product mode remembers: the brain (without the key — the key is
  * kept encrypted by the main process), routing, local endpoint and fallback.
- * Lab mode keeps its own in-memory state as before.
+ * Lab mode keeps its own in-memory state as before. The theme is shared by
+ * both modes.
  */
 export interface ProductBrainSettings {
   engine: BrainEngine
@@ -23,6 +27,7 @@ export interface ProductBrainSettings {
 
 export interface ProductSettings {
   mode: AppMode
+  theme: ThemeSource
   productOnboarded: boolean
   brain: ProductBrainSettings
 }
@@ -36,12 +41,14 @@ export interface SettingsSnapshot {
 }
 
 export interface SettingsPatch {
+  theme?: ThemeSource
   productOnboarded?: boolean
   brain?: Partial<ProductBrainSettings>
 }
 
 export const DEFAULT_PRODUCT_SETTINGS: ProductSettings = {
   mode: 'product',
+  theme: 'system',
   productOnboarded: false,
   brain: {
     engine: 'openrouter',
@@ -81,6 +88,7 @@ export function normalizeSettings(value: unknown): ProductSettings {
   const defaults = DEFAULT_PRODUCT_SETTINGS
   return {
     mode: raw['mode'] === 'lab' ? 'lab' : 'product',
+    theme: raw['theme'] === 'light' || raw['theme'] === 'dark' ? raw['theme'] : 'system',
     productOnboarded: flag(raw['productOnboarded'], false),
     brain: {
       engine: brainRaw['engine'] === 'local' ? 'local' : 'openrouter',
@@ -114,6 +122,7 @@ export function toBrainChoice(settings: ProductSettings, apiKey: string): BrainC
 export function mergeSettingsPatch(settings: ProductSettings, patch: SettingsPatch): ProductSettings {
   const merged: Record<string, unknown> = {
     ...settings,
+    theme: patch.theme ?? settings.theme,
     productOnboarded: patch.productOnboarded ?? settings.productOnboarded,
     brain: patch.brain ? { ...settings.brain, ...patch.brain } : settings.brain
   }

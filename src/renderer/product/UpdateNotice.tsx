@@ -45,7 +45,7 @@ export function UpdateLine({
           {download.detail
             ? `Downloaded ${download.name ?? 'the installer'} — ${download.detail}.`
             : `Downloaded ${download.name ?? 'the installer'} and opened it — the installer still does the replacing.`}{' '}
-          <button className="ghost" onClick={onOpenRelease}>
+          <button className="text-button" onClick={onOpenRelease}>
             release page
           </button>
         </>
@@ -54,11 +54,11 @@ export function UpdateLine({
     return (
       <>
         The update download failed: {download.detail ?? 'unknown reason'} —{' '}
-        <button className="ghost" onClick={onDownload}>
+        <button className="text-button" onClick={onDownload}>
           try again
         </button>{' '}
         or{' '}
-        <button className="ghost" onClick={onOpenRelease}>
+        <button className="text-button" onClick={onOpenRelease}>
           open the release page
         </button>
       </>
@@ -69,11 +69,11 @@ export function UpdateLine({
       <>
         Version <span className="mono">{update.latest}</span> is on the release page (you have{' '}
         <span className="mono">{update.current}</span>) —{' '}
-        <button className="ghost" onClick={onDownload}>
+        <button className="text-button" onClick={onDownload}>
           download and open
         </button>{' '}
         or{' '}
-        <button className="ghost" onClick={onOpenRelease}>
+        <button className="text-button" onClick={onOpenRelease}>
           open the release page
         </button>
       </>

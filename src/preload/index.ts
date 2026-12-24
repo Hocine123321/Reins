@@ -11,7 +11,7 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
-import type { AppMode, ProductSettings, SettingsPatch, SettingsSnapshot } from '../product/settings'
+import type { AppMode, ProductSettings, SettingsPatch, SettingsSnapshot, ThemeSource } from '../product/settings'
 import type { RealTestEvent, RealTestInfo, RealTestInput, RealTestStart } from '../product/real-tests'
 import type { LogEntry } from '../shared/log'
 import type { ReleaseList, UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
@@ -116,6 +116,11 @@ const api = {
   settingsUpdate: (patch: SettingsPatch): Promise<ProductSettings> => ipcRenderer.invoke('settings:update', patch),
   /** Set the OpenRouter key; stored encrypted when the system keychain is available. */
   settingsSetKey: (value: string): Promise<{ stored: boolean }> => ipcRenderer.invoke('settings:setKey', value),
+  /** The current theme source and whether the resolved theme is dark. */
+  getTheme: (): Promise<{ source: ThemeSource; dark: boolean }> => ipcRenderer.invoke('theme:get'),
+  /** Set the theme: system, light or dark. Persisted and applied to native chrome too. */
+  setTheme: (source: ThemeSource): Promise<{ source: ThemeSource; dark: boolean }> =>
+    ipcRenderer.invoke('theme:set', source),
   /** This machine's native desktop capability report. */
   desktopCapability: (): Promise<ExecutorCapability> => ipcRenderer.invoke('desktop:capability'),
   version: (): Promise<string> => ipcRenderer.invoke('app:version'),

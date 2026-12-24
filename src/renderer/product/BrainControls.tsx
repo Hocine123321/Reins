@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type { BrainChoice } from '../../product/brain'
 import type { Models } from '../../shared/routing'
 import { sameVendor, vendorOf } from '../../shared/routing'
+import { Icon } from '../ui/Icon'
 
 interface BrainProps {
   engine: 'mock' | 'openrouter' | 'local'
@@ -62,6 +63,7 @@ export function BrainCard({
   allowMock = true,
   keyStorage = 'memory'
 }: BrainProps): React.ReactElement {
+  const [showKey, setShowKey] = useState(false)
   const showLocal = engine === 'local' || (engine === 'openrouter' && choice.fallback)
   const keyNote =
     keyStorage === 'encrypted' ? (
@@ -78,21 +80,33 @@ export function BrainCard({
 
   return (
     <>
-      <h2>Brain</h2>
+      <h2 className="settings-section-title">
+        <Icon name="key" size={18} />
+        Brain
+      </h2>
       <div className="card">
-        <div className="row" style={{ marginBottom: 12 }}>
+        <div className="segmented" role="group" aria-label="Brain engine" style={{ marginBottom: 14 }}>
           {allowMock && (
-            <button className={engine === 'mock' ? 'primary' : 'ghost'} onClick={() => setEngine('mock')}>
+            <button
+              className={engine === 'mock' ? 'active' : ''}
+              aria-pressed={engine === 'mock'}
+              onClick={() => setEngine('mock')}
+            >
               Mock · no key
             </button>
           )}
           <button
-            className={engine === 'openrouter' ? 'primary' : 'ghost'}
+            className={engine === 'openrouter' ? 'active' : ''}
+            aria-pressed={engine === 'openrouter'}
             onClick={() => setEngine('openrouter')}
           >
             OpenRouter
           </button>
-          <button className={engine === 'local' ? 'primary' : 'ghost'} onClick={() => setEngine('local')}>
+          <button
+            className={engine === 'local' ? 'active' : ''}
+            aria-pressed={engine === 'local'}
+            onClick={() => setEngine('local')}
+          >
             Local endpoint
           </button>
         </div>
@@ -108,28 +122,40 @@ export function BrainCard({
           <>
             <label className="field">
               OpenRouter API key
-              <input
-                type="password"
-                value={choice.apiKey}
-                placeholder="sk-or-v1-…"
-                onChange={(e) => setChoice({ ...choice, apiKey: e.target.value })}
-                spellCheck={false}
-              />
+              <span className="input-wrap">
+                <input
+                  type={showKey ? 'text' : 'password'}
+                  value={choice.apiKey}
+                  placeholder="sk-or-v1-…"
+                  onChange={(e) => setChoice({ ...choice, apiKey: e.target.value })}
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={showKey ? 'Hide key' : 'Show key'}
+                  title={showKey ? 'Hide key' : 'Show key'}
+                  onClick={() => setShowKey((value) => !value)}
+                >
+                  <Icon name={showKey ? 'visibility_off' : 'visibility'} size={20} />
+                </button>
+              </span>
             </label>
-            <label className="row" style={{ marginTop: 10, cursor: 'pointer' }}>
+            <label className="switch-row">
+              <span>Fall over to the local endpoint when a call fails</span>
               <input
                 type="checkbox"
                 checked={choice.fallback}
                 onChange={(e) => setChoice({ ...choice, fallback: e.target.checked })}
               />
-              <span>Fall over to the local endpoint when a call fails</span>
             </label>
           </>
         )}
 
         {showLocal && (
           <>
-            <label className="field" style={{ marginTop: 10 }}>
+            <label className="field" style={{ marginTop: 12 }}>
               Local endpoint · OpenAI-compatible
               <input
                 type="text"
@@ -139,13 +165,13 @@ export function BrainCard({
                 spellCheck={false}
               />
             </label>
-            <label className="row" style={{ marginTop: 10, cursor: 'pointer' }}>
+            <label className="switch-row">
+              <span>The local models can read a screenshot</span>
               <input
                 type="checkbox"
                 checked={choice.localVision}
                 onChange={(e) => setChoice({ ...choice, localVision: e.target.checked })}
               />
-              <span>The local models can read a screenshot</span>
             </label>
             <p className="muted">
               Ollama serves <span className="mono">http://localhost:11434/v1</span>; vLLM serves{' '}
@@ -195,7 +221,10 @@ export function RoutingCard({ engine, choice, setChoice, availableModels }: Rout
 
   return (
     <>
-      <h2>Routing</h2>
+      <h2 className="settings-section-title">
+        <Icon name="settings" size={18} />
+        Routing
+      </h2>
       <div className="card">
         <table>
           <thead>

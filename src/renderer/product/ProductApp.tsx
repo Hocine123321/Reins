@@ -20,6 +20,10 @@ import {
   missionStatusLabel,
   missionStatusTone
 } from './ProductMissionView'
+import { Icon } from '../ui/Icon'
+import { Snackbar } from '../ui/Snackbar'
+import { ThemeMenu } from '../ui/ThemeMenu'
+import { useTheme } from '../ui/theme'
 
 /**
  * Product mode: the shipping face of Reins.
@@ -52,7 +56,7 @@ export function ProductApp(): React.ReactElement {
   const [guide, setGuide] = useState(false)
   const [running, setRunning] = useState(false)
   const [paused, setPaused] = useState(false)
-  const [confirming, setConfirming] = useState<{ question: string; deadline: number } | null>(null)
+  const [confirming, setConfirming] = useState<{ question: string; deadline: number; windowMs: number } | null>(null)
   const [screen, setScreen] = useState('')
   const [ledger, setLedger] = useState<Ledger | null>(null)
   const [steps, setSteps] = useState<StepRecord[]>([])
@@ -66,6 +70,7 @@ export function ProductApp(): React.ReactElement {
   const goalRef = useRef<HTMLTextAreaElement | null>(null)
   const savedBrainRef = useRef('')
   const savedKeyRef = useRef('')
+  const theme = useTheme()
 
   const refreshHistory = useCallback(async (): Promise<void> => {
     try {
@@ -194,7 +199,7 @@ export function ProductApp(): React.ReactElement {
       else if (event.type === 'shot') setScreen(event.dataUrl)
       else if (event.type === 'confirm') {
         const seconds = event.seconds ?? 5
-        setConfirming({ question: event.question, deadline: Date.now() + seconds * 1000 })
+        setConfirming({ question: event.question, deadline: Date.now() + seconds * 1000, windowMs: seconds * 1000 })
       } else if (event.type === 'ledger') setLedger(event.ledger)
       else if (event.type === 'done') {
         setMission(event.mission)
@@ -449,197 +454,201 @@ export function ProductApp(): React.ReactElement {
   const canStart = !running && !starting && goal.trim() !== '' && problem === null
 
   return (
-    <div className="app product-app">
-      <nav className="sidebar product-sidebar">
-        <div className="brand">
-          <ReinsMark size={30} />
+    <div className="scaffold product-app">
+      <aside className="drawer product-drawer">
+        <div className="drawer-brand">
+          <ReinsMark size={32} />
           <span>
             Reins
             <small>your desktop agent</small>
           </span>
         </div>
 
-        <button className="primary product-new" disabled={running} onClick={newTask}>
+        <button className="filled-button drawer-new" disabled={running} onClick={newTask}>
+          <Icon name="add" size={20} />
           New task
         </button>
 
-        <div className="product-history-label">Recent tasks</div>
-        <div className="product-history">
+        <div className="drawer-section-label">Recent tasks</div>
+        <div className="drawer-list">
           {history.length === 0 ? (
-            <p className="muted product-history-empty">Nothing yet — tell Reins what to do.</p>
+            <p className="drawer-empty muted">Nothing yet — tell Reins what to do.</p>
           ) : (
             history.map((entry) => (
               <button
                 key={entry.id}
-                className={`nav-item product-history-item ${
+                className={`drawer-item product-history-item ${
                   showMission && mission?.id === entry.id ? 'active' : ''
                 }`}
                 disabled={running}
                 onClick={() => void openMission(entry.id)}
                 title={entry.goal}
               >
-                <span className="history-goal">{entry.goal}</span>
-                <span className={`history-status pill ${missionStatusTone(entry.status)}`}>
-                  {missionStatusLabel(entry.status)}
+                <Icon name="task" size={20} className="drawer-item-icon" />
+                <span className="history-text">
+                  <span className="history-goal">{entry.goal}</span>
+                  <span className={`history-status-text ${missionStatusTone(entry.status)}`}>
+                    {missionStatusLabel(entry.status)}
+                  </span>
                 </span>
               </button>
             ))
           )}
         </div>
 
-        <div className="product-sidebar-foot">
-          <div className="row product-sidebar-actions">
-            <button className="ghost" onClick={() => setShowSettings(true)}>
-              Settings
-            </button>
-            <button className="ghost" onClick={openUpdates} title="Check for updates and read release notes">
-              Updates
-              {update?.state === 'available' && (
-                <span className="updates-badge" aria-label="update available">
-                  new
-                </span>
-              )}
-            </button>
-          </div>
-          <div className="row product-sidebar-actions">
-            <button
-              className="ghost"
-              disabled={running || switching}
-              title={running ? 'Stop the task before switching modes' : 'Switch to the measurement lab'}
-              onClick={() => void switchMode('lab')}
-            >
-              Lab mode
-            </button>
-          </div>
-          <div className="product-version muted">Version {version || '—'}</div>
+        <div className="drawer-footer">
+          <button
+            className="drawer-item"
+            disabled={running || switching}
+            title={running ? 'Stop the task before switching modes' : 'Switch to the measurement lab'}
+            onClick={() => void switchMode('lab')}
+          >
+            <Icon name="science" size={20} />
+            <span>Lab mode</span>
+          </button>
+          <div className="drawer-version muted">Version {version || '—'}</div>
         </div>
-      </nav>
+      </aside>
 
-      <main className="main product-main">
-        {error !== null && !showMission && (
-          <div className="card product-error">
-            <span className="pill bad">error</span> <span>{error}</span>
+      <div className="scaffold-main">
+        <header className="top-app-bar">
+          <h1 className="top-app-bar-title">{showMission ? goal || mission?.goal || 'Task' : 'New task'}</h1>
+          <div className="top-app-bar-actions">
+            <ThemeMenu />
+            <button
+              className="icon-btn"
+              onClick={openUpdates}
+              aria-label={
+                update?.state === 'available' ? `Updates — version ${update.latest} is available` : 'Updates'
+              }
+              title="Updates"
+            >
+              <Icon name="updates" />
+              {update?.state === 'available' && <span className="icon-badge" aria-hidden="true" />}
+            </button>
+            <button
+              className="icon-btn"
+              onClick={() => setShowSettings(true)}
+              aria-label="Settings"
+              title="Settings"
+            >
+              <Icon name="settings" />
+            </button>
           </div>
-        )}
+        </header>
 
-        {!showMission ? (
-          <div className="product-home">
-            <div className="product-home-hero">
-              <ReinsMark size={64} />
-              <h1>What should Reins do?</h1>
-              <p className="lede">
-                Describe the task in your own words. Reins works your desktop for you and checks the result.
-              </p>
-            </div>
+        <main className="content">
+          <div className="content-inner">
+            {!showMission ? (
+              <div className="product-home">
+                <div className="product-home-hero">
+                  <ReinsMark size={64} />
+                  <h1>What should Reins do?</h1>
+                  <p className="lede">
+                    Describe the task in your own words. Reins works your desktop for you and checks the result.
+                  </p>
+                </div>
 
-            <div className="glass-pill product-composer">
-              <textarea
-                ref={goalRef}
-                rows={1}
-                value={goal}
-                placeholder="Tell Reins what to do…"
-                onChange={(event) => setGoal(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    if (canStart) void start()
-                  }
-                }}
-                disabled={running}
-                spellCheck={false}
-                aria-label="What should Reins do?"
-              />
-              <Waveform active={false} />
-              <button
-                className="send-button"
-                aria-label="Start"
-                title="Start"
-                disabled={!canStart}
-                onClick={() => void start()}
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    d="M8.2 5.2 L19 12 L8.2 18.8 Z"
-                    fill="#1c1c1e"
-                    stroke="#1c1c1e"
-                    strokeWidth={2.6}
-                    strokeLinejoin="round"
+                <div className="glass-pill product-composer">
+                  <textarea
+                    ref={goalRef}
+                    rows={1}
+                    value={goal}
+                    placeholder="Tell Reins what to do…"
+                    onChange={(event) => setGoal(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.shiftKey) {
+                        event.preventDefault()
+                        if (canStart) void start()
+                      }
+                    }}
+                    disabled={running}
+                    spellCheck={false}
+                    aria-label="What should Reins do?"
                   />
-                </svg>
-              </button>
-            </div>
-
-            <div className="mission-controls product-home-controls">
-              <div className="segmented" role="group" aria-label="Task mode">
-                <button
-                  className={guide ? '' : 'active'}
-                  onClick={() => setGuide(false)}
-                  title="Reins clicks and types on the desktop"
-                >
-                  Act
-                </button>
-                <button
-                  className={guide ? 'active' : ''}
-                  onClick={() => setGuide(true)}
-                  title="Reins only points and labels on the overlay — it never clicks"
-                >
-                  Guide
-                </button>
-              </div>
-              <span className="pill">{guide ? 'guide' : 'act'}</span>
-            </div>
-
-            {problem !== null && (
-              <p className="product-hint muted">
-                {problem}{' '}
-                <button className="ghost" onClick={() => setShowSettings(true)}>
-                  Open settings
-                </button>
-              </p>
-            )}
-            {capability !== null &&
-              (capability.kind === 'unavailable' || capability.problems.length > 0) && (
-                <p className="product-hint muted">
-                  Reins needs access to your desktop: {capability.problems[0] ?? 'a required permission is missing.'}{' '}
-                  <button className="ghost" onClick={() => setShowSettings(true)}>
-                    Check permissions
+                  <Waveform active={false} />
+                  <button
+                    className="send-button"
+                    aria-label="Start"
+                    title="Start"
+                    disabled={!canStart}
+                    onClick={() => void start()}
+                  >
+                    <Icon name="send" size={20} />
                   </button>
-                </p>
-              )}
+                </div>
 
-            <p className="product-privacy muted">
-              Your screen goes only to the brain you chose. Press Enter to start; Esc stops a running task.
-            </p>
-          </div>
-        ) : (
-          <>
-            {error !== null && (
-              <div className="card product-error">
-                <span className="pill bad">error</span> <span>{error}</span>
+                <div className="mission-controls product-home-controls">
+                  <div className="segmented" role="group" aria-label="Task mode">
+                    <button
+                      className={guide ? '' : 'active'}
+                      onClick={() => setGuide(false)}
+                      title="Reins clicks and types on the desktop"
+                    >
+                      Act
+                    </button>
+                    <button
+                      className={guide ? 'active' : ''}
+                      onClick={() => setGuide(true)}
+                      title="Reins only points and labels on the overlay — it never clicks"
+                    >
+                      Guide
+                    </button>
+                  </div>
+                  <span className="pill">{guide ? 'guide' : 'act'}</span>
+                </div>
+
+                {problem !== null && (
+                  <div className="banner warn product-banner">
+                    <Icon name="warning" size={20} />
+                    <span>{problem}</span>
+                    <button className="text-button" onClick={() => setShowSettings(true)}>
+                      Open settings
+                    </button>
+                  </div>
+                )}
+                {capability !== null &&
+                  (capability.kind === 'unavailable' || capability.problems.length > 0) && (
+                    <div className="banner warn product-banner">
+                      <Icon name="monitor" size={20} />
+                      <span>
+                        Reins needs access to your desktop:{' '}
+                        {capability.problems[0] ?? 'a required permission is missing.'}
+                      </span>
+                      <button className="text-button" onClick={() => setShowSettings(true)}>
+                        Check permissions
+                      </button>
+                    </div>
+                  )}
+
+                <p className="product-privacy muted">
+                  Your screen goes only to the brain you chose. Press Enter to start; Esc stops a running task.
+                </p>
               </div>
+            ) : (
+              <ProductMissionView
+                goal={goal}
+                running={running}
+                paused={paused}
+                guide={guide}
+                stoppedByUser={stoppedByUser}
+                screen={screen}
+                ledger={ledger}
+                steps={steps}
+                mission={mission}
+                error={error}
+                confirming={confirming}
+                onConfirm={(ok) => {
+                  setConfirming(null)
+                  void window.reins.missionConfirm(ok)
+                }}
+                onPause={togglePause}
+                onStop={stop}
+              />
             )}
-            <ProductMissionView
-              goal={goal}
-              running={running}
-              paused={paused}
-              guide={guide}
-              stoppedByUser={stoppedByUser}
-              screen={screen}
-              ledger={ledger}
-              steps={steps}
-              mission={mission}
-              error={error}
-              confirming={confirming}
-              onConfirm={(ok) => {
-                setConfirming(null)
-                void window.reins.missionConfirm(ok)
-              }}
-              onPause={togglePause}
-              onStop={stop}
-            />
-          </>
-        )}
-      </main>
+          </div>
+        </main>
+      </div>
 
       {showSettings && (
         <ProductSettingsPanel
@@ -653,6 +662,8 @@ export function ProductApp(): React.ReactElement {
           onOpenPrivacy={openPrivacy}
           version={version}
           update={update}
+          theme={theme.source}
+          onThemeChange={(source) => void theme.setSource(source)}
           onOpenUpdates={() => {
             setShowSettings(false)
             openUpdates()
@@ -676,6 +687,8 @@ export function ProductApp(): React.ReactElement {
           onClose={() => setShowUpdates(false)}
         />
       )}
+
+      {error !== null && <Snackbar message={error} tone="error" onClose={() => setError(null)} />}
     </div>
   )
 }

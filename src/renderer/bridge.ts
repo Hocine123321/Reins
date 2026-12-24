@@ -10,7 +10,7 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
-import type { AppMode, ProductSettings, SettingsPatch, SettingsSnapshot } from '../product/settings'
+import type { AppMode, ProductSettings, SettingsPatch, SettingsSnapshot, ThemeSource } from '../product/settings'
 import type { RealTestEvent, RealTestInfo, RealTestInput, RealTestStart } from '../product/real-tests'
 import type { LogEntry } from '../shared/log'
 import type { ReleaseList, UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
@@ -98,6 +98,10 @@ export interface ReinsBridge {
   settingsUpdate: (patch: SettingsPatch) => Promise<ProductSettings>
   /** Set the OpenRouter key; stored encrypted when the system keychain is available. */
   settingsSetKey: (value: string) => Promise<{ stored: boolean }>
+  /** The current theme source and whether the resolved theme is dark. */
+  getTheme: () => Promise<{ source: ThemeSource; dark: boolean }>
+  /** Set the theme (system, light or dark); persisted and applied to native chrome too. */
+  setTheme: (source: ThemeSource) => Promise<{ source: ThemeSource; dark: boolean }>
   /** This build's version (from package.json, stamped in CI). */
   version: () => Promise<string>
   /** The update check, against the latest release's version. */

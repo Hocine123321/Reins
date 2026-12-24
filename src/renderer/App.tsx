@@ -37,6 +37,8 @@ import { RealTests } from './views/RealTests'
 import { LogsView } from './views/Logs'
 import { desktopLabel, desktopShort } from './product/DesktopPicker'
 import { UpdateLine } from './product/UpdateNotice'
+import { Icon, type IconName } from './ui/Icon'
+import { ThemeMenu } from './ui/ThemeMenu'
 
 export type Tab = 'lab' | 'run' | 'results' | 'ledger' | 'telemetry' | 'tests' | 'logs'
 
@@ -80,6 +82,7 @@ export function App(): React.ReactElement {
   const [screen, setScreen] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
   const [switchingMode, setSwitchingMode] = useState(false)
+  const [realTestsRunning, setRealTestsRunning] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
   const fixture = useMemo(
@@ -344,7 +347,7 @@ export function App(): React.ReactElement {
   }, [])
 
   const switchToProduct = useCallback(async () => {
-    if (switchingMode) return
+    if (switchingMode || running || realTestsRunning) return
     setSwitchingMode(true)
     try {
       await window.reins.switchMode('product')
@@ -352,7 +355,7 @@ export function App(): React.ReactElement {
       setError(err instanceof Error ? err.message : String(err))
       setSwitchingMode(false)
     }
-  }, [switchingMode])
+  }, [switchingMode, running, realTestsRunning])
 
   /** One click: download the release's installer for this platform and open it. */
   const downloadUpdate = useCallback(() => {
@@ -401,48 +404,67 @@ export function App(): React.ReactElement {
 
   const report = result ? renderReportMarkdown(result) : ''
 
+  const navItems: { key: Tab; label: string; icon: IconName; count: number | null }[] = [
+    { key: 'lab', label: 'Lab', icon: 'science', count: tasks.length },
+    { key: 'run', label: 'Run', icon: 'play_circle', count: null },
+    {
+      key: 'results',
+      label: 'Results',
+      icon: 'bar_chart',
+      count: result ? result.runs.filter((r) => r.passed).length : null
+    },
+    { key: 'ledger', label: 'Ledger', icon: 'checklist', count: liveLedger ? liveLedger.items.length : null },
+    { key: 'telemetry', label: 'Telemetry', icon: 'monitoring', count: null },
+    { key: 'tests', label: 'Real tests', icon: 'fact_check', count: null },
+    { key: 'logs', label: 'Logs', icon: 'article', count: null }
+  ]
+  const currentTab = navItems.find((item) => item.key === tab)
+  const switchBlocked = running || realTestsRunning || switchingMode
+
   return (
-    <div className="app">
-      <nav className="sidebar">
-        <div className="brand">
-          <ReinsMark size={30} />
+    <div className="scaffold lab-app">
+      <aside className="drawer lab-drawer">
+        <div className="drawer-brand">
+          <ReinsMark size={32} />
           <span>
             Reins
-            <small>Lab · does the harness finish the job?</small>
+            <small>Lab · measures the harness</small>
           </span>
         </div>
-        {onboarded &&
-          (
-            [
-              ['lab', 'Lab', tasks.length],
-              ['run', 'Run', null],
-              ['results', 'Results', result ? result.runs.filter((r) => r.passed).length : null],
-              ['ledger', 'Ledger', liveLedger ? liveLedger.items.length : null],
-              ['telemetry', 'Telemetry', null],
-              ['tests', 'Real tests', null],
-              ['logs', 'Logs', null]
-            ] as [Tab, string, number | null][]
-          ).map(([key, label, count]) => (
-            <button key={key} className={`nav-item ${tab === key ? 'active' : ''}`} onClick={() => setTab(key)}>
-              {label}
-              {count !== null && <span className="count">{count}</span>}
-            </button>
-          ))}
-        <div className="sidebar-foot">
-          {running ? `running · ${progress.done}/${progress.total}` : 'idle'}
-          <br />
-          {engine === 'mock'
-            ? 'mock brain (no key)'
-            : engine === 'local'
-              ? 'local endpoint'
-              : choice.fallback
-                ? 'OpenRouter → local fallback'
-                : 'OpenRouter'}
-          <br />
-          {desktopLabel(desktop)}
+
+        {onboarded && (
+          <div className="drawer-list">
+            {navItems.map((item) => (
+              <button
+                key={item.key}
+                className={`drawer-item ${tab === item.key ? 'active' : ''}`}
+                aria-current={tab === item.key ? 'page' : undefined}
+                onClick={() => setTab(item.key)}
+              >
+                <Icon name={item.icon} size={20} />
+                <span>{item.label}</span>
+                {item.count !== null && <span className="count">{item.count}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="drawer-footer">
+          <div className="drawer-status muted">
+            {running ? `running · ${progress.done}/${progress.total}` : 'idle'}
+            <br />
+            {engine === 'mock'
+              ? 'mock brain (no key)'
+              : engine === 'local'
+                ? 'local endpoint'
+                : choice.fallback
+                  ? 'OpenRouter → local fallback'
+                  : 'OpenRouter'}
+            <br />
+            {desktopLabel(desktop)}
+          </div>
           {update !== null && (update.state === 'available' || downloading || download !== null) && (
-            <>
-              <br />
+            <div className="drawer-update muted">
               <UpdateLine
                 update={update}
                 download={download}
@@ -451,64 +473,36 @@ export function App(): React.ReactElement {
                 onDownload={downloadUpdate}
                 onOpenRelease={openRelease}
               />
-            </>
+            </div>
           )}
-          <br />
           <button
-            className="ghost mode-switch-btn"
-            disabled={running || switchingMode}
-            title={running ? 'Stop the run before switching modes' : 'Switch to the Product app'}
+            className="drawer-item"
+            disabled={switchBlocked}
+            title={
+              switchBlocked
+                ? 'Stop the run before switching modes'
+                : 'Switch to the Product app'
+            }
             onClick={() => void switchToProduct()}
           >
-            Switch to Product
+            <Icon name="swap" size={20} />
+            <span>Switch to Product</span>
           </button>
         </div>
-      </nav>
+      </aside>
 
-      <main className="main">
-        {!onboarded ? (
-          <Welcome
-            engine={engine}
-            setEngine={chooseEngine}
-            choice={choice}
-            setChoice={setChoice}
-            brainProblem={problem}
-            desktop={desktop}
-            setDesktop={setDesktop}
-            capability={capability}
-            onRecheck={() => void refreshCapability()}
-            onOpenPrivacy={openPrivacy}
-            firstTask={{ id: tasks[0]?.id ?? 'T01', title: tasks[0]?.title ?? 'the first task' }}
-            onFirstAction={() => finishOnboarding(true)}
-            onSkip={() => finishOnboarding(false)}
-            update={update}
-            download={download}
-            downloading={downloading}
-            progress={downloadProgress}
-            onDownload={downloadUpdate}
-            onOpenRelease={openRelease}
-          />
-        ) : (
-          <>
-            {error && (
-              <div className="card">
-                <span className="pill bad">error</span> <span className="mono">{error}</span>
-              </div>
-            )}
+      <div className="scaffold-main">
+        <header className="top-app-bar">
+          <h1 className="top-app-bar-title">{onboarded ? currentTab?.label ?? 'Lab' : 'Welcome'}</h1>
+          <div className="top-app-bar-actions">
+            <ThemeMenu />
+          </div>
+        </header>
 
-            {tab === 'lab' && (
-              <Lab
-                tasks={tasks}
-                screen={screen}
-                canvasRef={canvasRef}
-                onPreview={preview}
-                onRunOne={runOne}
-                running={running}
-              />
-            )}
-
-            {tab === 'run' && (
-              <RunView
+        <main className="content">
+          <div className="content-inner">
+            {!onboarded ? (
+              <Welcome
                 engine={engine}
                 setEngine={chooseEngine}
                 choice={choice}
@@ -519,38 +513,83 @@ export function App(): React.ReactElement {
                 capability={capability}
                 onRecheck={() => void refreshCapability()}
                 onOpenPrivacy={openPrivacy}
-                planBrain={planBrain}
-                setPlanBrain={setPlanBrain}
-                subscriptions={subscriptions}
-                running={running}
-                progress={progress}
-                onStart={startAll}
-                taskCount={tasks.length}
-                availableModels={availableModels}
+                firstTask={{ id: tasks[0]?.id ?? 'T01', title: tasks[0]?.title ?? 'the first task' }}
+                onFirstAction={() => finishOnboarding(true)}
+                onSkip={() => finishOnboarding(false)}
+                update={update}
+                download={download}
+                downloading={downloading}
+                progress={downloadProgress}
+                onDownload={downloadUpdate}
+                onOpenRelease={openRelease}
               />
-            )}
+            ) : (
+              <>
+                {error && (
+                  <div className="banner error" role="alert">
+                    <Icon name="error" size={20} />
+                    <span className="mono">{error}</span>
+                  </div>
+                )}
 
-            {tab === 'results' && (
-              <Results result={result} report={report} lastRun={lastRun} undo={undo} onUndo={undoLastRun} />
+                {tab === 'lab' && (
+                  <Lab
+                    tasks={tasks}
+                    screen={screen}
+                    canvasRef={canvasRef}
+                    onPreview={preview}
+                    onRunOne={runOne}
+                    running={running}
+                  />
+                )}
+
+                {tab === 'run' && (
+                  <RunView
+                    engine={engine}
+                    setEngine={chooseEngine}
+                    choice={choice}
+                    setChoice={setChoice}
+                    brainProblem={problem}
+                    desktop={desktop}
+                    setDesktop={setDesktop}
+                    capability={capability}
+                    onRecheck={() => void refreshCapability()}
+                    onOpenPrivacy={openPrivacy}
+                    planBrain={planBrain}
+                    setPlanBrain={setPlanBrain}
+                    subscriptions={subscriptions}
+                    running={running}
+                    progress={progress}
+                    onStart={startAll}
+                    taskCount={tasks.length}
+                    availableModels={availableModels}
+                  />
+                )}
+
+                {tab === 'results' && (
+                  <Results result={result} report={report} lastRun={lastRun} undo={undo} onUndo={undoLastRun} />
+                )}
+                {tab === 'ledger' && <LedgerView ledger={liveLedger} lastRun={lastRun} />}
+                {tab === 'telemetry' && <Telemetry result={result} steps={liveSteps} />}
+                <div style={{ display: tab === 'tests' ? undefined : 'none' }}>
+                  <RealTests
+                    engine={engine}
+                    setEngine={chooseEngine}
+                    choice={choice}
+                    setChoice={setChoice}
+                    availableModels={availableModels}
+                    brainProblem={problem}
+                    onRunningChange={setRealTestsRunning}
+                  />
+                </div>
+                <div style={{ display: tab === 'logs' ? undefined : 'none' }}>
+                  <LogsView />
+                </div>
+              </>
             )}
-            {tab === 'ledger' && <LedgerView ledger={liveLedger} lastRun={lastRun} />}
-            {tab === 'telemetry' && <Telemetry result={result} steps={liveSteps} />}
-            <div style={{ display: tab === 'tests' ? undefined : 'none' }}>
-              <RealTests
-                engine={engine}
-                setEngine={chooseEngine}
-                choice={choice}
-                setChoice={setChoice}
-                availableModels={availableModels}
-                brainProblem={problem}
-              />
-            </div>
-            <div style={{ display: tab === 'logs' ? undefined : 'none' }}>
-              <LogsView />
-            </div>
-          </>
-        )}
-      </main>
+          </div>
+        </main>
+      </div>
     </div>
   )
 }

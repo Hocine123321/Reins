@@ -11,6 +11,8 @@ interface Props {
   setChoice: (value: BrainChoice) => void
   availableModels: string[]
   brainProblem: string | null
+  /** Told when a real-world test run starts or stops, so the mode switch can be locked. */
+  onRunningChange?: (running: boolean) => void
 }
 
 interface Progress {
@@ -33,7 +35,8 @@ export function RealTests({
   choice,
   setChoice,
   availableModels,
-  brainProblem
+  brainProblem,
+  onRunningChange
 }: Props): React.ReactElement {
   const [infos, setInfos] = useState<RealTestInfo[]>([])
   const [capability, setCapability] = useState<ExecutorCapability | null>(null)
@@ -48,6 +51,10 @@ export function RealTests({
   const [newGoal, setNewGoal] = useState('')
   const [newSteps, setNewSteps] = useState('20')
   const [adding, setAdding] = useState(false)
+
+  useEffect(() => {
+    onRunningChange?.(running)
+  }, [running, onRunningChange])
 
   const refreshCapability = useCallback(async (): Promise<void> => {
     setCapError(null)

@@ -6,6 +6,8 @@ import { BrainCard } from './BrainControls'
 import { DesktopAccess } from './DesktopAccess'
 import { ReinsMark } from './ReinsMark'
 import { UpdateLine } from './UpdateNotice'
+import { Icon } from '../ui/Icon'
+import { ThemeMenu } from '../ui/ThemeMenu'
 
 interface Props {
   choice: BrainChoice
@@ -52,6 +54,9 @@ export function ProductOnboarding({
 
   return (
     <div className="product-onboarding">
+      <div className="onboarding-top">
+        <ThemeMenu />
+      </div>
       <div className="product-onboarding-inner">
         <div className="hero product-hero">
           <ReinsMark size={64} />
@@ -60,8 +65,9 @@ export function ProductOnboarding({
         </div>
 
         {error !== null && (
-          <div className="card product-error">
-            <span className="pill bad">error</span> <span>{error}</span>
+          <div className="banner error" role="alert">
+            <Icon name="error" size={20} />
+            <span>{error}</span>
           </div>
         )}
 
@@ -88,9 +94,14 @@ export function ProductOnboarding({
             Your screen goes only to the brain you choose. You can change the brain, models and permissions any time
             in Settings.
           </p>
-          {brainProblem !== null && <div className="note">{brainProblem}</div>}
+          {brainProblem !== null && (
+            <div className="banner warn">
+              <Icon name="warning" size={20} />
+              <span>{brainProblem}</span>
+            </div>
+          )}
           <div className="row">
-            <button className="primary" disabled={!canStart} onClick={onStart}>
+            <button className="filled-button" disabled={!canStart} onClick={onStart}>
               {starting ? 'Saving…' : 'Get started'}
             </button>
           </div>

@@ -1,6 +1,7 @@
 import React from 'react'
 import type { DesktopId, ExecutorCapability } from '../../shared/types'
 import { desktopLabel } from './DesktopPicker'
+import { Icon } from '../ui/Icon'
 
 interface Props {
   desktop: DesktopId
@@ -30,11 +31,15 @@ export function DesktopAccess({ desktop, capability, onRecheck, onOpenPrivacy }:
 
   return (
     <>
-      <h2>Desktop access</h2>
+      <h2 className="settings-section-title">
+        <Icon name="monitor" size={18} />
+        Desktop access
+      </h2>
       <div className="card">
         <div className="row" style={{ marginBottom: 12 }}>
           <span className="pill">{name}</span>
-          <button className="ghost" onClick={onRecheck}>
+          <button className="outlined-button" onClick={onRecheck}>
+            <Icon name="refresh" size={18} />
             Check again
           </button>
         </div>
@@ -46,35 +51,30 @@ export function DesktopAccess({ desktop, capability, onRecheck, onOpenPrivacy }:
         ) : (
           <>
             {capability.checks.length > 0 && (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Check</th>
-                    <th>Result</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {capability.checks.map((check) => (
-                    <tr key={check.label}>
-                      <td>{check.label}</td>
-                      <td>
-                        <span className={`pill ${check.ok ? 'ok' : 'bad'}`}>{check.ok ? 'ok' : 'missing'}</span>{' '}
-                        <span className="muted">{check.detail}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div>
+                {capability.checks.map((check) => (
+                  <div key={check.label} className={`details-check-row ${check.ok ? 'pass' : 'fail'}`}>
+                    <Icon name={check.ok ? 'check_circle' : 'error'} size={18} />
+                    <span>
+                      <strong>{check.label}</strong>{' '}
+                      <span className="muted">{check.detail}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
 
             {capability.problems.length > 0 ? (
-              <div className="note">
-                Reins can&apos;t control this desktop yet:
-                <ul className="tight">
-                  {capability.problems.map((problem) => (
-                    <li key={problem}>{problem}</li>
-                  ))}
-                </ul>
+              <div className="banner warn">
+                <Icon name="warning" size={20} />
+                <div>
+                  Reins can&apos;t control this desktop yet:
+                  <ul className="tight">
+                    {capability.problems.map((problem) => (
+                      <li key={problem}>{problem}</li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             ) : (
               <p className="muted" style={{ marginBottom: 0 }}>
@@ -83,15 +83,17 @@ export function DesktopAccess({ desktop, capability, onRecheck, onOpenPrivacy }:
             )}
 
             {desktop === 'macos' && (missing('Accessibility') || missing('Screen Recording')) && (
-              <div className="row" style={{ marginTop: 10 }}>
+              <div className="row" style={{ marginTop: 12 }}>
                 {missing('Accessibility') && (
-                  <button className="ghost" onClick={() => onOpenPrivacy('accessibility')}>
-                    Open Accessibility settings
+                  <button className="outlined-button" onClick={() => onOpenPrivacy('accessibility')}>
+                    <Icon name="open_in_new" size={18} />
+                    Accessibility settings
                   </button>
                 )}
                 {missing('Screen Recording') && (
-                  <button className="ghost" onClick={() => onOpenPrivacy('screen-recording')}>
-                    Open Screen Recording settings
+                  <button className="outlined-button" onClick={() => onOpenPrivacy('screen-recording')}>
+                    <Icon name="open_in_new" size={18} />
+                    Screen Recording settings
                   </button>
                 )}
               </div>
@@ -100,7 +102,7 @@ export function DesktopAccess({ desktop, capability, onRecheck, onOpenPrivacy }:
         )}
 
         {capability !== null && ready && (
-          <p className="muted" style={{ marginBottom: 0, fontSize: 12 }}>
+          <p className="muted" style={{ marginBottom: 0, marginTop: 12, fontSize: 12 }}>
             Reins is ready to use this desktop.
           </p>
         )}

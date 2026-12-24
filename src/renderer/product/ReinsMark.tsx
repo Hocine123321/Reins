@@ -1,9 +1,10 @@
 import React, { useId } from 'react'
 
 /**
- * The app mark, in the Skydive visual language: a six-lobed soft cloud in a
- * pale-blue gradient with a recessed rounded triangle (play / pointer) inside.
- * `muted` draws the monochrome sidebar version without the glyph.
+ * The Reins mark: a six-lobed cloud with a recessed rounded triangle (play /
+ * pointer) inside. Its colours come from the Material theme tokens, so it
+ * reads on both light and dark surfaces. `muted` draws the monochrome variant
+ * without the glyph.
  */
 export function ReinsMark({
   size = 28,
@@ -26,13 +27,13 @@ export function ReinsMark({
     >
       <defs>
         <linearGradient id={blob} x1="8" y1="6" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor={muted ? '#bcbcc1' : '#d7efff'} />
-          <stop offset="0.48" stopColor={muted ? '#9c9ca3' : '#8fcbff'} />
-          <stop offset="1" stopColor={muted ? '#7f7f87' : '#5b93ff'} />
+          <stop offset="0" style={{ stopColor: muted ? 'var(--surface-container-highest)' : 'var(--primary-container)' }} />
+          <stop offset="0.55" style={{ stopColor: muted ? 'var(--outline)' : 'var(--primary)' }} />
+          <stop offset="1" style={{ stopColor: muted ? 'var(--on-surface-variant)' : 'var(--primary)' }} />
         </linearGradient>
         <linearGradient id={glyph} x1="27" y1="22" x2="41" y2="42" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor={muted ? '#242428' : '#57b9e8'} />
-          <stop offset="1" stopColor={muted ? '#101013' : '#2c63d8'} />
+          <stop offset="0" style={{ stopColor: muted ? 'var(--surface)' : 'var(--on-primary)' }} />
+          <stop offset="1" style={{ stopColor: muted ? 'var(--surface)' : 'var(--on-primary)' }} />
         </linearGradient>
       </defs>
       <g fill={`url(#${blob})`}>

@@ -3,6 +3,7 @@ import type { Ledger } from '../../shared/ledger'
 import type { StepRecord } from '../../shared/types'
 import type { Mission, MissionStatus } from '../../product/mission'
 import { ReinsMark } from './ReinsMark'
+import { Icon, type IconName } from '../ui/Icon'
 
 interface Props {
   goal: string
@@ -15,7 +16,7 @@ interface Props {
   steps: StepRecord[]
   mission: Mission | null
   error: string | null
-  confirming: { question: string; deadline: number } | null
+  confirming: { question: string; deadline: number; windowMs: number } | null
   onConfirm: (ok: boolean) => void
   onPause: () => void
   onStop: () => void
@@ -47,9 +48,9 @@ function describeResult(
   mission: Mission,
   guide: boolean,
   stoppedByUser: boolean
-): { label: string; tone: '' | 'ok' | 'bad' | 'warn'; text: string } {
+): { label: string; tone: '' | 'ok' | 'bad' | 'warn'; icon: IconName; text: string } {
   if (mission.status === 'done') {
-    return { label: 'Done', tone: 'ok', text: 'The verifier confirmed the goal was met.' }
+    return { label: 'Done', tone: 'ok', icon: 'check_circle', text: 'The verifier confirmed the goal was met.' }
   }
   if (mission.status === 'failed') {
     const checks = mission.verdict?.checks ?? []
@@ -57,6 +58,7 @@ function describeResult(
     return {
       label: 'Needs attention',
       tone: 'bad',
+      icon: 'error',
       text:
         failed > 0
           ? `The verifier found ${failed} thing${failed === 1 ? '' : 's'} not right yet — open Details to see what.`
@@ -64,16 +66,27 @@ function describeResult(
     }
   }
   if (stoppedByUser) {
-    return { label: 'Stopped', tone: 'warn', text: 'You stopped Reins before it finished — the result wasn’t verified.' }
+    return {
+      label: 'Stopped',
+      tone: 'warn',
+      icon: 'stop',
+      text: 'You stopped Reins before it finished — the result wasn’t verified.'
+    }
   }
   if (guide) {
     return {
       label: 'Guide finished',
       tone: '',
+      icon: 'science',
       text: 'Reins pointed things out on your screen without clicking or typing.'
     }
   }
-  return { label: 'Unverified', tone: 'warn', text: 'No verifier ran, so this result isn’t confirmed.' }
+  return {
+    label: 'Unverified',
+    tone: 'warn',
+    icon: 'warning',
+    text: 'No verifier ran, so this result isn’t confirmed.'
+  }
 }
 
 /** Product mode's mission view: live screen, plan checklist, plain result, details disclosure. */
@@ -102,47 +115,70 @@ export function ProductMissionView({
     return () => clearInterval(timer)
   }, [confirming])
 
-  const remaining = confirming === null ? 0 : Math.max(0, Math.ceil((confirming.deadline - now) / 1000))
+  const remainingMs = confirming === null ? 0 : Math.max(0, confirming.deadline - now)
+  const remaining = confirming === null ? 0 : Math.max(0, Math.ceil(remainingMs / 1000))
+  const remainingPercent =
+    confirming === null ? 0 : Math.max(0, Math.min(100, (remainingMs / Math.max(1, confirming.windowMs)) * 100))
   const result = mission === null ? null : describeResult(mission, guide, stoppedByUser)
   const verdict = mission?.verdict ?? null
+
   const status = running
-    ? { label: paused ? 'Paused' : guide ? 'Working in Guide mode…' : 'Working…', tone: paused ? ('warn' as const) : ('' as const) }
+    ? {
+        label: paused ? 'Paused' : guide ? 'Working in Guide mode…' : 'Working…',
+        tone: paused ? ('warn' as const) : ('' as const),
+        icon: (paused ? 'pause' : 'play') as IconName
+      }
     : result !== null
-      ? { label: result.label, tone: result.tone }
+      ? { label: result.label, tone: result.tone, icon: result.icon }
       : error !== null
-        ? { label: 'Stopped', tone: 'bad' as const }
+        ? { label: 'Stopped', tone: 'bad' as const, icon: 'error' as IconName }
         : null
+
   const items = ledger?.items ?? []
   const hasDetails = ledger !== null || steps.length > 0 || mission !== null
 
   return (
     <div className="product-mission">
-      <header className="product-mission-head">
-        <h1 className="product-goal">{goal || mission?.goal || 'Task'}</h1>
-        <div className="product-mission-meta row">
-          {status !== null && <span className={`pill ${status.tone}`}>{status.label}</span>}
+      <header className="mission-header">
+        <h1 className="goal-title">{goal || mission?.goal || 'Task'}</h1>
+        <div className="mission-meta">
+          {status !== null && (
+            <span className={`pill ${status.tone}`}>
+              <Icon name={status.icon} size={16} />
+              {status.label}
+            </span>
+          )}
           {running && (
             <>
-              <button className="ghost" onClick={onPause}>
+              <button className="tonal-button" onClick={onPause}>
+                <Icon name={paused ? 'play' : 'pause'} size={18} />
                 {paused ? 'Resume' : 'Pause'}
               </button>
-              <button className="ghost" onClick={onStop}>
+              <button className="danger-button" onClick={onStop}>
+                <Icon name="stop" size={18} />
                 Stop
               </button>
             </>
           )}
-          <span className="muted product-mode-note">
+          <span className="muted mission-mode-note">
             {guide ? 'Guide mode — points without clicking' : 'Act mode'} · Esc stops
           </span>
         </div>
+        {running && <div className="linear-progress indeterminate" role="progressbar" aria-label="Working" />}
       </header>
 
       {confirming !== null && (
-        <div className="review-card" role="alertdialog" aria-live="assertive">
+        <div className="review-card" role="alertdialog" aria-live="assertive" aria-label="Needs your OK">
           <div className="row">
-            <span className="pill warn">Needs your OK</span>
+            <span className="pill warn">
+              <Icon name="warning" size={16} />
+              Needs your OK
+            </span>
             <span>{confirming.question}</span>
             <span className="review-count">{remaining}s</span>
+          </div>
+          <div className="progress-track review-progress" aria-hidden="true">
+            <div className="progress-fill" style={{ width: `${remainingPercent}%` }} />
           </div>
           <div className="row" style={{ marginTop: 12 }}>
             <button className="primary" onClick={() => onConfirm(true)}>
@@ -184,20 +220,28 @@ export function ProductMissionView({
           <h2>Plan</h2>
           <div className="card">
             <ul className="checklist">
-              {items.map((item) => (
-                <li key={item.id} className={`check-item ${item.status}`}>
-                  <span className={`check-dot ${item.status}`} aria-hidden="true">
-                    {item.status === 'done' ? '✓' : item.status === 'failed' ? '!' : ''}
-                  </span>
-                  <span className="check-label">{item.label}</span>
-                  <span className="check-state">
-                    {item.status === 'done' ? 'Done' : item.status === 'failed' ? 'Failed' : 'Pending'}
-                  </span>
-                </li>
-              ))}
+              {items.map((item) => {
+                const icon: IconName =
+                  item.status === 'done'
+                    ? 'check_circle'
+                    : item.status === 'failed'
+                      ? 'error'
+                      : 'radio_button_unchecked'
+                return (
+                  <li key={item.id} className={`check-item ${item.status}`}>
+                    <span className={`check-icon ${item.status}`}>
+                      <Icon name={icon} size={22} />
+                    </span>
+                    <span className="check-label">{item.label}</span>
+                    <span className="check-chip muted">
+                      {item.status === 'done' ? 'Done' : item.status === 'failed' ? 'Failed' : 'Pending'}
+                    </span>
+                  </li>
+                )
+              })}
             </ul>
             {running && (
-              <p className="muted" style={{ margin: '10px 0 0', fontSize: 12.5 }}>
+              <p className="muted mission-working">
                 {paused ? 'Paused — Reins will continue when you resume.' : `Working — step ${steps.length}…`}
               </p>
             )}
@@ -214,9 +258,12 @@ export function ProductMissionView({
 
       {!running && result !== null && mission !== null && (
         <section aria-label="Result">
-          <div className={`card result-card ${result.tone}`}>
-            <div className="row">
-              <span className={`pill ${result.tone}`}>{result.label}</span>
+          <div className={`card result-banner ${result.tone}`}>
+            <div className="result-head">
+              <span className={`pill ${result.tone}`}>
+                <Icon name={result.icon} size={16} />
+                {result.label}
+              </span>
               <span className="muted">
                 {formatDuration(mission.durationMs)} · {mission.steps.length} step
                 {mission.steps.length === 1 ? '' : 's'}
@@ -287,13 +334,14 @@ export function ProductMissionView({
                   {verdict.checks.length === 0 ? (
                     <p className="muted">The verifier returned no checks.</p>
                   ) : (
-                    <ul className="tight">
-                      {verdict.checks.map((check, index) => (
-                        <li key={index} className="mono">
-                          {check.passed ? 'PASS' : 'FAIL'} {check.criterion}: {check.evidence}
-                        </li>
-                      ))}
-                    </ul>
+                    verdict.checks.map((check, index) => (
+                      <div key={index} className={`details-check-row ${check.passed ? 'pass' : 'fail'}`}>
+                        <Icon name={check.passed ? 'check_circle' : 'error'} size={18} />
+                        <span>
+                          <span className="mono">{check.criterion}:</span> {check.evidence}
+                        </span>
+                      </div>
+                    ))
                   )}
                   {verdict.missing.length > 0 && (
                     <p className="muted">Still missing: {verdict.missing.join('; ')}</p>
@@ -307,35 +355,37 @@ export function ProductMissionView({
             {steps.length > 0 && (
               <section>
                 <h2>Steps</h2>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>What Reins did</th>
-                      <th>Result</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {steps.map((step) => (
-                      <tr key={step.index}>
-                        <td className="num">{step.index + 1}</td>
-                        <td className="mono">
-                          {step.commands.join(' · ') || '(no command)'}
-                          {step.retried && (
-                            <>
-                              {' '}
-                              <span className="pill warn">retried</span>
-                            </>
-                          )}
-                        </td>
-                        <td className="mono muted">
-                          {step.results.map((item) => (item.ok ? item.note : `failed: ${item.note}`)).join(' · ') ||
-                            '—'}
-                        </td>
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>What Reins did</th>
+                        <th>Result</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {steps.map((step) => (
+                        <tr key={step.index}>
+                          <td className="num">{step.index + 1}</td>
+                          <td className="mono">
+                            {step.commands.join(' · ') || '(no command)'}
+                            {step.retried && (
+                              <>
+                                {' '}
+                                <span className="pill warn">retried</span>
+                              </>
+                            )}
+                          </td>
+                          <td className="mono muted">
+                            {step.results.map((item) => (item.ok ? item.note : `failed: ${item.note}`)).join(' · ') ||
+                              '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </section>
             )}
 
