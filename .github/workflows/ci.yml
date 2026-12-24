@@ -322,7 +322,12 @@ jobs:
       - run: pnpm install --no-frozen-lockfile
 
       - name: Build and package
-        run: pnpm dist:mac
+        run: |
+          # An empty CSC_LINK is read as a certificate path and fails the build.
+          if [ -z "${CSC_LINK:-}" ]; then
+            unset CSC_LINK CSC_KEY_PASSWORD
+          fi
+          pnpm dist:mac
         env:
           REINS_BUILD_SHA: ${{ github.sha }}
           # Empty until the secrets are added — the build is then unsigned.
