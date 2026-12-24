@@ -92,19 +92,24 @@ export function parseReleaseAssets(json: Record<string, unknown>): ReleaseAsset[
  * `.AppImage` on Linux. Null when the release carries none of them.
  */
 export function pickAsset(assets: ReleaseAsset[], platform: string, arch: string): ReleaseAsset | null {
+  // The rolling release may still carry files from before the rename; the
+  // Reins-named ones are the build this app is. Only if none exist do we fall
+  // back to whatever installer the release has.
+  const renamed = assets.filter((asset) => asset.name.toLowerCase().startsWith('reins-'))
+  const pool = renamed.length > 0 ? renamed : assets
   if (platform === 'win32') {
-    return assets.find((asset) => asset.name.toLowerCase().endsWith('.exe')) ?? null
+    return pool.find((asset) => asset.name.toLowerCase().endsWith('.exe')) ?? null
   }
   if (platform === 'darwin') {
     const want = arch === 'arm64' ? 'arm64' : 'x64'
     return (
-      assets.find((asset) => {
+      pool.find((asset) => {
         const name = asset.name.toLowerCase()
         return name.endsWith('.dmg') && name.includes(want)
       }) ?? null
     )
   }
-  return assets.find((asset) => asset.name.toLowerCase().endsWith('.appimage')) ?? null
+  return pool.find((asset) => asset.name.toLowerCase().endsWith('.appimage')) ?? null
 }
 
 /** A byte count as a short line: "512 B", "431 KB", "45.2 MB", "1.20 GB". */

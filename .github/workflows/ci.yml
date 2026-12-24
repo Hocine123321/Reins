@@ -182,6 +182,21 @@ jobs:
       - name: List what came out
         run: ls -la release/
 
+      # The rolling release is reused across builds, so drop installers left
+      # from before the app was renamed to Reins.
+      - name: Remove the old-name installers from the release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          names=$(gh release view latest --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          for name in $names; do
+            case "$name" in
+              Reins-*) ;;
+              *) gh release delete-asset latest "$name" --repo "$GITHUB_REPOSITORY" --yes ;;
+            esac
+          done
+
       # The installers go straight onto the release. No artifact step: it
       # always wraps what it uploads in a zip, and it needs a GitHub login to
       # fetch. Release assets are served one file at a time, to anyone.

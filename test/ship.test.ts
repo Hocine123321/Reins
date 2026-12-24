@@ -64,6 +64,16 @@ describe('the update check', () => {
     expect(pickAsset(assets, 'linux', 'x64')?.name).toBe('Reins-0.1.0-x86_64.AppImage')
     expect(pickAsset(assets.slice(0, 2), 'win32', 'x64')).toBeNull()
     expect(parseReleaseAssets({})).toEqual([])
+
+    // A release that still carries the old app-name installers picks the Reins ones.
+    const mixed = parseReleaseAssets({
+      assets: [
+        { name: 'HarnessLab-0.1.0-x86_64.AppImage', browser_download_url: 'https://x/old.AppImage' },
+        { name: 'HarnessLab-0.1.0-amd64.deb', browser_download_url: 'https://x/old.deb' },
+        { name: 'Reins-0.1.0-x86_64.AppImage', browser_download_url: 'https://x/new.AppImage' }
+      ]
+    })
+    expect(pickAsset(mixed, 'linux', 'x64')?.name).toBe('Reins-0.1.0-x86_64.AppImage')
   })
 
   it('shows the bytes that have arrived in a short line', () => {
