@@ -42,7 +42,7 @@ describe('the update check', () => {
     expect(updateState('0.1.10', '0.1.9').state).toBe('current')
     expect(updateState('dev', '0.1.64').state).toBe('dev')
     expect(updateState('0.1.63', null).state).toBe('unknown')
-    expect(updateState('0.1.63', null).detail).toMatch(/name no version/)
+    expect(updateState('0.1.63', null).detail).toMatch(/names no version/)
     expect(updateState('not-a-version', '0.1.64').state).toBe('unknown')
   })
 
