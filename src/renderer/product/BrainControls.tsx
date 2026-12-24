@@ -8,8 +8,10 @@ interface BrainProps {
   setEngine: (value: 'mock' | 'openrouter' | 'local') => void
   choice: BrainChoice
   setChoice: (value: BrainChoice) => void
-  /** False in the mission window, where a goal never runs on the scripted mock. */
+  /** False in Product mode, where a goal never runs on the scripted mock. */
   allowMock?: boolean
+  /** How Product mode stores the key; the Lab keeps it in memory only. */
+  keyStorage?: 'memory' | 'encrypted'
 }
 
 interface RoutingProps {
@@ -48,18 +50,31 @@ function withModel(models: Models, tier: keyof Models, value: string): Models {
 /**
  * The Brain card: where the calls go.
  *
- * Shared by the lab window and the mission window so the two cannot drift
- * apart. The mock is the lab's scripted oracle; a mission always runs on a
- * real provider, so the mission window leaves that button out.
+ * Shared by Product mode and Lab mode so the two cannot drift apart. The mock
+ * is the Lab's scripted oracle; a Product task always runs on a real provider,
+ * so Product leaves that button out.
  */
 export function BrainCard({
   engine,
   setEngine,
   choice,
   setChoice,
-  allowMock = true
+  allowMock = true,
+  keyStorage = 'memory'
 }: BrainProps): React.ReactElement {
   const showLocal = engine === 'local' || (engine === 'openrouter' && choice.fallback)
+  const keyNote =
+    keyStorage === 'encrypted' ? (
+      <>
+        The key is stored encrypted on this device with your system keychain when available, and kept for this
+        session only otherwise. It is sent only to <span className="mono">openrouter.ai</span> and never logged.
+      </>
+    ) : (
+      <>
+        The key is kept in memory for this session and sent only to{' '}
+        <span className="mono">openrouter.ai</span>. It is never written to disk and never logged.
+      </>
+    )
 
   return (
     <>
@@ -155,14 +170,10 @@ export function BrainCard({
             <>
               OpenRouter answers first; a call that fails — a revoked key, a rate limit — is retried on the local
               endpoint with that endpoint&apos;s own model for the tier. The ledger belongs to the runtime and is not
-              touched by a failover. The key is kept in memory for this session, sent only to{' '}
-              <span className="mono">openrouter.ai</span>, and never written to disk or logged.
+              touched by a failover. {keyNote}
             </>
           ) : (
-            <>
-              The key is kept in memory for this session and sent only to{' '}
-              <span className="mono">openrouter.ai</span>. It is never written to disk and never logged.
-            </>
+            keyNote
           )}
         </div>
       </div>

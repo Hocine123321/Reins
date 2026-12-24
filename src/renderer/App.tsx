@@ -79,6 +79,7 @@ export function App(): React.ReactElement {
   const [undo, setUndo] = useState<UndoEntry[]>([])
   const [screen, setScreen] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
+  const [switchingMode, setSwitchingMode] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
   const fixture = useMemo(
@@ -342,6 +343,17 @@ export function App(): React.ReactElement {
     void window.reins.openRelease()
   }, [])
 
+  const switchToProduct = useCallback(async () => {
+    if (switchingMode) return
+    setSwitchingMode(true)
+    try {
+      await window.reins.switchMode('product')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      setSwitchingMode(false)
+    }
+  }, [switchingMode])
+
   /** One click: download the release's installer for this platform and open it. */
   const downloadUpdate = useCallback(() => {
     if (downloading) return
@@ -396,7 +408,7 @@ export function App(): React.ReactElement {
           <ReinsMark size={30} />
           <span>
             Reins
-            <small>does the harness finish the job?</small>
+            <small>Lab · does the harness finish the job?</small>
           </span>
         </div>
         {onboarded &&
@@ -441,6 +453,15 @@ export function App(): React.ReactElement {
               />
             </>
           )}
+          <br />
+          <button
+            className="ghost mode-switch-btn"
+            disabled={running || switchingMode}
+            title={running ? 'Stop the run before switching modes' : 'Switch to the Product app'}
+            onClick={() => void switchToProduct()}
+          >
+            Switch to Product
+          </button>
         </div>
       </nav>
 

@@ -7,7 +7,7 @@ import type { MissionStatus } from '../product/mission'
  * when it ends the main process shows one system notification: the status on
  * the title, the goal on one line in the body. It is shown only when the
  * mission window is not focused — a focused window already says it — and
- * clicking it brings the mission window back to the front.
+ * clicking it brings the app window back to the front.
  *
  * The limits, stated in the README: macOS asks for notification permission
  * the first time; a denied permission, or a desktop with no notification

@@ -10,6 +10,7 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
+import type { AppMode, ProductSettings, SettingsPatch, SettingsSnapshot } from '../product/settings'
 import type { RealTestEvent, RealTestInfo, RealTestInput, RealTestStart } from '../product/real-tests'
 import type { LogEntry } from '../shared/log'
 import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
@@ -85,6 +86,18 @@ export interface ReinsBridge {
   onRealTestEvent: (callback: (event: RealTestEvent) => void) => () => void
   /** The desktop this machine has — where the first-run screen starts. */
   nativeDesktop: () => Promise<DesktopId>
+  /** This machine's native desktop capability report. */
+  desktopCapability: () => Promise<ExecutorCapability>
+  /** Which mode the window is showing now. */
+  modeGet: () => Promise<AppMode>
+  /** Switch the window to the other mode; refused while a mission or real tests run. */
+  switchMode: (mode: AppMode) => Promise<AppMode>
+  /** Product settings and the OpenRouter key for this session (decrypted in main). */
+  settingsGet: () => Promise<SettingsSnapshot>
+  /** Save non-key Product settings (onboarding mark, brain, routing). */
+  settingsUpdate: (patch: SettingsPatch) => Promise<ProductSettings>
+  /** Set the OpenRouter key; stored encrypted when the system keychain is available. */
+  settingsSetKey: (value: string) => Promise<{ stored: boolean }>
   /** The update check, against the latest release's version. */
   checkUpdate: () => Promise<UpdateState>
   /** Download the release's installer for this platform and open it with the system. */

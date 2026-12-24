@@ -4,6 +4,7 @@ import {
   ipcMain,
   Notification,
   powerMonitor,
+  safeStorage,
   shell,
   type WebContents
 } from 'electron'
@@ -23,6 +24,16 @@ import { createMission, type MissionEvent } from '../product/mission'
 import { REVIEW_PAUSE_MS } from '../product/safety'
 import { runMission } from '../product/run-mission'
 import { listMissions, loadMission, saveMission } from '../product/store'
+import {
+  DEFAULT_PRODUCT_SETTINGS,
+  mergeSettingsPatch,
+  modeSwitchProblem,
+  type AppMode,
+  type ProductSettings,
+  type SettingsPatch,
+  type SettingsSnapshot
+} from '../product/settings'
+import { loadEncryptedKey, loadSettings, saveEncryptedKey, saveSettings } from './settings-store'
 import { nativeDesktop } from './desktop'
 import { missionNotice, shouldNotify, type MissionEnd } from './notify'
 import { Overlay } from './overlay'
@@ -83,18 +94,46 @@ process.on('unhandledRejection', (reason) => {
 })
 
 let window: BrowserWindow | null = null
+let currentMode: AppMode = 'product'
+let productSettings: ProductSettings = DEFAULT_PRODUCT_SETTINGS
+/** The OpenRouter key for this session, decrypted from the OS keychain or set in it. */
+let apiKey = ''
+let keyStored = false
+let lastLoad: Promise<void> = Promise.resolve()
 const x11 = new LinuxX11Executor()
 const windows = new WindowsExecutor()
 const macos = new MacExecutor()
 const wayland = new LinuxWaylandExecutor()
 
-function createWindow(): void {
+function modeEntry(mode: AppMode): string {
+  return mode === 'product' ? 'mission.html' : 'index.html'
+}
+
+/** Load one of the two mode entries in the one app window. */
+function loadMode(mode: AppMode): Promise<void> {
+  currentMode = mode
+  const win = window
+  if (win === null || win.isDestroyed()) return Promise.resolve()
+  win.setTitle(mode === 'product' ? 'Reins' : 'Reins — Lab')
+  const devUrl = process.env['ELECTRON_RENDERER_URL']
+  const entry = modeEntry(mode)
+  const pending = devUrl ? win.loadURL(`${devUrl}/${entry}`) : win.loadFile(join(__dirname, `../renderer/${entry}`))
+  lastLoad = pending
+  log('info', 'window', 'mode loaded', { mode })
+  return pending
+}
+
+/** Open the one app window in the given mode (Product by default). */
+function createWindow(mode: AppMode = currentMode): void {
+  const product = mode === 'product'
   window = new BrowserWindow({
-    width: 1440,
-    height: 960,
+    width: product ? 1100 : 1440,
+    height: product ? 860 : 960,
+    minWidth: product ? 960 : 1000,
+    minHeight: product ? 640 : 700,
     show: !isSmokeTest,
     backgroundColor: '#000000',
-    title: 'Reins',
+    title: product ? 'Reins' : 'Reins — Lab',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
@@ -113,52 +152,14 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
-  const devUrl = process.env['ELECTRON_RENDERER_URL']
-  if (devUrl) {
-    void window.loadURL(devUrl)
-  } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'))
-  }
-  log('info', 'window', 'main window created')
+  void loadMode(mode)
+  log('info', 'window', 'window created', { mode })
 }
 
-let missionWindow: BrowserWindow | null = null
-
-/**
- * The mission window: the app — a goal, Start, the live screen, the ledger,
- * the verdict, and the missions already on disk.
- */
-function createMissionWindow(): void {
-  missionWindow = new BrowserWindow({
-    width: 1100,
-    height: 860,
-    backgroundColor: '#000000',
-    title: 'Reins',
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      sandbox: false,
-      contextIsolation: true,
-      nodeIntegration: false
-    }
-  })
-
-  missionWindow.on('closed', () => {
-    missionWindow = null
-  })
-
-  const devUrl = process.env['ELECTRON_RENDERER_URL']
-  if (devUrl) {
-    void missionWindow.loadURL(`${devUrl}/mission.html`)
-  } else {
-    void missionWindow.loadFile(join(__dirname, '../renderer/mission.html'))
-  }
-  log('info', 'window', 'mission window created')
-}
-
-/** Bring the mission window to the front, opening it again if it was closed. */
-function showMissionWindow(): void {
-  if (missionWindow === null || missionWindow.isDestroyed()) createMissionWindow()
-  const shown = missionWindow
+/** Bring the app window to the front, opening it again if it was closed. */
+function showMainWindow(): void {
+  if (window === null || window.isDestroyed()) createWindow()
+  const shown = window
   if (shown === null) return
   if (shown.isMinimized()) shown.restore()
   shown.show()
@@ -167,17 +168,16 @@ function showMissionWindow(): void {
 
 /**
  * Tell the user a mission ended — the status on the title, the goal on one
- * line — but only when the mission window is not focused: a focused window
- * already says it. Clicking the notification brings the mission window to
- * the front, reopening it if it was closed.
+ * line — but only when the app window is not focused: a focused window
+ * already says it. Clicking the notification brings the window to the front,
+ * reopening it if it was closed.
  */
 function notifyMissionEnd(goal: string, status: MissionEnd): void {
-  const focused =
-    missionWindow !== null && !missionWindow.isDestroyed() && missionWindow.isFocused()
+  const focused = window !== null && !window.isDestroyed() && window.isFocused()
   if (!shouldNotify(Notification.isSupported(), focused)) return
   const notice = missionNotice(goal, status)
   const shown = new Notification({ title: notice.title, body: notice.body })
-  shown.on('click', () => showMissionWindow())
+  shown.on('click', () => showMainWindow())
   shown.show()
 }
 
@@ -279,15 +279,111 @@ ipcMain.handle('subscription:plan', async (_event, id: SubscriptionId, goal: str
   subscriptionPlan(id, goal)
 )
 
-ipcMain.handle('key:set', async (_event, value: string) => {
-  // Held in memory only: this is a local measurement tool, not a product, and a
-  // key that never touches disk cannot be recovered from disk.
-  process.env['REINS_OPENROUTER_KEY'] = value
-  log('info', 'key', value.trim() === '' ? 'openrouter key cleared' : 'openrouter key set (memory only)')
+// ---- settings, the API key and the Product/Lab mode ----
+
+/** True only when the OS keychain really encrypts the key (not Linux's plain basic_text fallback). */
+function keyEncryptionAvailable(): boolean {
+  if (!safeStorage.isEncryptionAvailable()) return false
+  if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') return false
   return true
+}
+
+async function initProductSettings(): Promise<void> {
+  try {
+    productSettings = await loadSettings()
+  } catch (err) {
+    productSettings = DEFAULT_PRODUCT_SETTINGS
+    log('warn', 'settings', 'could not read settings — using defaults', {
+      message: err instanceof Error ? err.message : String(err)
+    })
+  }
+  currentMode = productSettings.mode
+  apiKey = ''
+  keyStored = false
+  const encrypted = await loadEncryptedKey().catch(() => null)
+  if (encrypted !== null && keyEncryptionAvailable()) {
+    try {
+      apiKey = safeStorage.decryptString(Buffer.from(encrypted, 'base64'))
+      keyStored = true
+    } catch (err) {
+      log('warn', 'settings', 'the stored key could not be decrypted', {
+        message: err instanceof Error ? err.message : String(err)
+      })
+    }
+  }
+}
+
+/** Keep the key in memory for this session and store it encrypted when the OS keychain is available. */
+async function persistKey(value: string): Promise<boolean> {
+  apiKey = value
+  if (value.trim() === '') {
+    await saveEncryptedKey(null).catch(() => undefined)
+    keyStored = false
+    log('info', 'key', 'openrouter key cleared')
+    return false
+  }
+  if (!keyEncryptionAvailable()) {
+    await saveEncryptedKey(null).catch(() => undefined)
+    keyStored = false
+    log('info', 'key', 'openrouter key set (this session only — system keychain unavailable)')
+    return false
+  }
+  try {
+    const cipher = safeStorage.encryptString(value).toString('base64')
+    await saveEncryptedKey(cipher)
+    keyStored = true
+    log('info', 'key', 'openrouter key set (stored encrypted)')
+  } catch (err) {
+    keyStored = false
+    log('warn', 'key', 'openrouter key set (this session only — encryption failed)', {
+      message: err instanceof Error ? err.message : String(err)
+    })
+  }
+  return keyStored
+}
+
+function switchWindowMode(mode: AppMode): void {
+  if (window === null || window.isDestroyed()) {
+    createWindow(mode)
+    return
+  }
+  void loadMode(mode)
+}
+
+ipcMain.handle('mode:get', async (): Promise<AppMode> => currentMode)
+
+ipcMain.handle('mode:switch', async (_event, next: AppMode): Promise<AppMode> => {
+  const mode: AppMode = next === 'lab' ? 'lab' : 'product'
+  const problem = modeSwitchProblem({
+    missionRunning: missionControl !== null,
+    realTestsRunning: realTestControl !== null
+  })
+  if (problem !== null) throw new Error(problem)
+  if (mode === currentMode) return currentMode
+  productSettings = await saveSettings({ ...productSettings, mode })
+  currentMode = mode
+  log('info', 'mode', 'switch requested', { mode })
+  // Let the IPC reply reach the renderer before the page navigates away.
+  setTimeout(() => switchWindowMode(mode), 30)
+  return mode
 })
 
-ipcMain.handle('key:present', async () => (process.env['REINS_OPENROUTER_KEY'] ?? '') !== '')
+ipcMain.handle('settings:get', async (): Promise<SettingsSnapshot> => ({
+  settings: productSettings,
+  apiKey,
+  keyStored
+}))
+
+ipcMain.handle('settings:update', async (_event, patch: SettingsPatch): Promise<ProductSettings> => {
+  const next = mergeSettingsPatch(productSettings, patch ?? {})
+  productSettings = await saveSettings(next)
+  return productSettings
+})
+
+ipcMain.handle('settings:setKey', async (_event, value: string): Promise<{ stored: boolean }> => {
+  const stored = await persistKey(typeof value === 'string' ? value : '')
+  return { stored }
+})
 
 ipcMain.handle('app:version', async () => app.getVersion())
 
@@ -308,6 +404,16 @@ ipcMain.handle('logs:open', async () => {
 
 // The desktop this machine has — what the first-run screen starts on.
 ipcMain.handle('desktop:native', async (): Promise<DesktopId> => nativeDesktop())
+
+// The native desktop's capability report, for Product settings and onboarding.
+ipcMain.handle('desktop:capability', async () => {
+  const executor = nativeExecutor()
+  try {
+    return await executor.capability()
+  } finally {
+    executor.stop?.()
+  }
+})
 
 // The update check: every release carries its own version in its tag, and the
 // app knows the version it was built as. A check and a hand-off — the release
@@ -429,7 +535,7 @@ ipcMain.handle('shell:privacy', async (_event, kind: string) => {
   return true
 })
 
-// ---- the mission window: the first slice of the full app ----
+// ---- the mission loop: Product mode's task runner ----
 
 let missionControl: { stop: boolean; paused: boolean } | null = null
 let pendingConfirm: ((ok: boolean) => void) | null = null
@@ -701,16 +807,41 @@ ipcMain.handle('realtests:stop', async () => {
   return realTestControl !== null
 })
 
-app.whenReady().then(() => {
+async function runSmokeCheck(): Promise<void> {
+  try {
+    await lastLoad
+    const productSurface = (await window?.webContents.executeJavaScript(
+      "typeof window.reins === 'object' && typeof window.reins.switchMode === 'function'",
+      true
+    )) as unknown
+    const capability = await x11.capability()
+    process.stdout.write(`smoke: loaded product; ipc=${String(productSurface)}; x11=${capability.kind}\n`)
+    await loadMode('lab')
+    const labSurface = (await window?.webContents.executeJavaScript(
+      "typeof window.reins === 'object' && typeof window.reins.settingsGet === 'function'",
+      true
+    )) as unknown
+    process.stdout.write(`smoke: loaded lab; ipc=${String(labSurface)}\n`)
+    setTimeout(() => app.quit(), 100)
+  } catch (err) {
+    process.stderr.write(`smoke: failed — ${err instanceof Error ? err.message : String(err)}\n`)
+    app.exit(1)
+  }
+}
+
+app.whenReady().then(async () => {
+  await initProductSettings()
+  const startMode: AppMode = isSmokeTest ? 'product' : currentMode
   log('info', 'app', 'ready', {
     version: app.getVersion(),
     platform: process.platform,
     arch: process.arch,
     build: buildSha(),
+    mode: startMode,
+    keyStored,
     logFile: logFileFor(Date.now())
   })
-  createWindow()
-  if (!isSmokeTest) createMissionWindow()
+  createWindow(startMode)
 
   // A suspend kills the PipeWire stream. On resume the stream is dropped so the
   // next frame asks the portal again, instead of showing a frozen frame and
@@ -724,13 +855,9 @@ app.whenReady().then(() => {
   })
 
   if (isSmokeTest) {
-    // The CI launch check: the window must reach `ready-to-show` and the IPC
-    // surface must answer, then the process exits cleanly.
-    window?.webContents.once('did-finish-load', async () => {
-      const capability = await x11.capability()
-      process.stdout.write(`smoke: loaded; x11=${capability.kind}\n`)
-      setTimeout(() => app.quit(), 250)
-    })
+    // The CI launch check: both mode entries must reach did-finish-load and
+    // expose the IPC surface, then the process exits cleanly.
+    void runSmokeCheck()
   }
 })
 

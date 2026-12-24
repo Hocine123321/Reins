@@ -11,6 +11,7 @@ import type {
 } from '../shared/types'
 import type { Mission, MissionEvent, MissionSummary } from '../product/mission'
 import type { BrainChoice } from '../product/brain'
+import type { AppMode, ProductSettings, SettingsPatch, SettingsSnapshot } from '../product/settings'
 import type { RealTestEvent, RealTestInfo, RealTestInput, RealTestStart } from '../product/real-tests'
 import type { LogEntry } from '../shared/log'
 import type { UpdateDownload, UpdateProgress, UpdateState } from '../main/updates'
@@ -105,8 +106,18 @@ const api = {
       ipcRenderer.removeListener('realtests:event', listener)
     }
   },
-  setKey: (value: string): Promise<boolean> => ipcRenderer.invoke('key:set', value),
-  hasKey: (): Promise<boolean> => ipcRenderer.invoke('key:present'),
+  /** Which mode the window is showing now: the polished Product app or the Lab. */
+  modeGet: (): Promise<AppMode> => ipcRenderer.invoke('mode:get'),
+  /** Switch the window to the other mode. Refused while a mission or real tests run. */
+  switchMode: (mode: AppMode): Promise<AppMode> => ipcRenderer.invoke('mode:switch', mode),
+  /** Product settings and the OpenRouter key for this session (decrypted in main). */
+  settingsGet: (): Promise<SettingsSnapshot> => ipcRenderer.invoke('settings:get'),
+  /** Save non-key Product settings (onboarding mark, brain, routing). */
+  settingsUpdate: (patch: SettingsPatch): Promise<ProductSettings> => ipcRenderer.invoke('settings:update', patch),
+  /** Set the OpenRouter key; stored encrypted when the system keychain is available. */
+  settingsSetKey: (value: string): Promise<{ stored: boolean }> => ipcRenderer.invoke('settings:setKey', value),
+  /** This machine's native desktop capability report. */
+  desktopCapability: (): Promise<ExecutorCapability> => ipcRenderer.invoke('desktop:capability'),
   version: (): Promise<string> => ipcRenderer.invoke('app:version'),
   nativeDesktop: (): Promise<DesktopId> => ipcRenderer.invoke('desktop:native'),
   checkUpdate: (): Promise<UpdateState> => ipcRenderer.invoke('updates:check'),

@@ -2,7 +2,7 @@ import { createLedger, type Ledger } from '../shared/ledger'
 import type { Models } from '../shared/routing'
 import type { StepRecord, TokenUsage, Verdict } from '../shared/types'
 
-/** What the main process sends the mission window while a mission runs. */
+/** What the main process sends the app window while a task runs. */
 export type MissionEvent =
   | { type: 'step'; step: StepRecord }
   | { type: 'shot'; dataUrl: string }
