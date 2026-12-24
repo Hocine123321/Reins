@@ -98,6 +98,8 @@ export interface ReinsBridge {
   settingsUpdate: (patch: SettingsPatch) => Promise<ProductSettings>
   /** Set the OpenRouter key; stored encrypted when the system keychain is available. */
   settingsSetKey: (value: string) => Promise<{ stored: boolean }>
+  /** This build's version (from package.json, stamped in CI). */
+  version: () => Promise<string>
   /** The update check, against the latest release's version. */
   checkUpdate: () => Promise<UpdateState>
   /** Download the release's installer for this platform and open it with the system. */
